@@ -1,0 +1,8 @@
+# dev/test artifacts — excluded from the frozen runtime package
+__pycache__/
+*.pyc
+*.log
+.pytest_cache/
+web/
+tests/.work/
+tests/fixtures/*.pdf
