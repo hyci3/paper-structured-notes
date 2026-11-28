@@ -11,5 +11,19 @@ Bohrium「Product Arena」赛题 `product-arena-06-6d8cf72b`：创作一个可�
 
 ## 状态
 
-- 需求契约已建立；方向待用户确认（工作假设：章节对齐的结构化笔记）。
-- 本机环境已探测：git 2.55.0、Python 3.12.14、pdftotext/pdftoppm 26.09.0。
+- 需求契约、Skill 实现、参考文件、脚本、示例与测试基座已完成。
+- 最终全量门：`python tests/run_tests.py` → 66/66 通过（含留出双栏论文 ResNet）。
+- 冻结快照：8 个运行时文件 / 57,064 字节 / 聚合 SHA-256 `69d8825f…fa6754`（见 `docs/05-freeze-record.md`）。
+- 两次隔离包 Agent 试用通过（`valid=True`，锚点 204/204 与 181/181）。
+- 未执行：平台 Harness、`playground` preflight、正式提交、GitHub 链接（缺 CLI/授权/仓库地址）。
+
+## 常用命令
+
+```bash
+python tests/run_tests.py                       # 全量测试
+python tools/build_submission.py                # 重建提交副本并校验哈希/大小
+python skill/scripts/extract_structure.py --pdf <pdf> --out <prefix>
+python skill/scripts/validate_result.py --result <json> --case <case.json> --pages <jsonl> --structure <json>
+python skill/scripts/render_note.py --result <json> --out <md>
+```
+

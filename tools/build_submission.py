@@ -99,6 +99,10 @@ def main() -> None:
         "files": {os.path.relpath(f, SRC): {"sha256": sha256(f), "bytes": os.path.getsize(f)}
                   for f in files},
     }
+    aggregate = hashlib.sha256()
+    for rel in sorted(manifest["files"]):
+        aggregate.update(f"{rel}:{manifest['files'][rel]['sha256']}\n".encode())
+    manifest["aggregate_sha256"] = aggregate.hexdigest()
     with open(os.path.join(ROOT, "docs", "manifest.json"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(manifest, fh, ensure_ascii=False, indent=2)
         fh.write("\n")
