@@ -60,6 +60,30 @@ playground submit --challenge-id product-arena-06-6d8cf72b \
 | 自动探测的元数据 | 曾把 harness 误判为 `opencode`、model 记为 `unknown` |
 | 显式声明后 | `model=dsflash-high+dspro-high`、`harness=scimaster`，`model_source=declared`、`harness_source=declared` |
 
+### 5.1 优化后复验（同一会话继续，轨迹更新）
+
+按题面第 4 步重跑两道验证，用的是**当前会话** `c74241d3` 的真实轨迹：
+
+```bash
+playground trace validate --trace tests/.work/trace/session-current.jsonl
+playground submit --challenge-id product-arena-06-6d8cf72b --outputs submission --skill submission \
+  --trace tests/.work/trace/session-current.jsonl \
+  --model "dsflash-high+dspro-high" --harness scimaster --dry-run
+```
+
+| 项 | 值 |
+|---|---|
+| 轨迹导出 | 927 行：tool 505、其余为 system/user/assistant；截断 0 条 |
+| `trace validate` | `jsonl_events=927, usable_events=927, valid=true` |
+| dry-run 状态 | `status=dry_run`，`attempt_id` 为空（未占提交次数） |
+| bundle | 5,133,131 B，SHA-256 `dab7062be27c72ad43ebd1abc8f1de5bb553bcf40c611808dd39efb6058c8f9c` |
+| `trace_steps` | 927 |
+| 产物 | 15 项，全部位于 `outputs/`（含 `GITHUB_URL.txt`、`SKILL.md`、references、scripts、examples） |
+| 技能 | `skills/manifest.json` 已随包收录 |
+| 告警 | `warnings: none` |
+
+bundle 由 4.59 MB 增至 5.13 MB，增量来自轨迹本身（793→927 步），与运行时文件体积无关。
+
 模型分布（`assistant/message.source`）：`scix/dsflash-high` 209 次、`scix/dspro-high` 13 次，故声明为二者组合而非单一模型名。
 
 ## 6. 交付材料状态
@@ -92,6 +116,7 @@ playground submit --challenge-id product-arena-06-6d8cf72b \
 
 ## 8. 结论
 
-- 第 4 步的两项检查全部通过：轨迹可读（592/592），打包与校验通过（`status=dry_run`，无错误）。
+- 第 4 步的两项检查全部通过：轨迹可读（首次 592/592，优化后复验 927/927），打包与校验通过（`status=dry_run`，`warnings: none`，均未创建 attempt）。
 - 交付材料齐备：Skill、说明、示例、GitHub 链接均已就位；包在安装态下可运行，体积与文件数合规，无绝对路径依赖。
 - 已按授权正式提交，attempt `119430` 进入评审队列。评分由人工完成，无自动分数回传。
+- 优化后（解析器跨领域修复、校验指标、语义纪律）两个 dry-run 均通过，包为最新状态；**是否用新包再次提交尚未获得授权**，届时会产生新的 attempt。
