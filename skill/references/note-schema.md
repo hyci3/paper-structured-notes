@@ -72,7 +72,7 @@
 | data | 数据集/样本/来源/规模/划分 | 同上 |
 | method | 方法、模型、实验设置 | 同上 |
 | conditions | 让结论成立的前提（数据规模、硬件、假设、适用范围） | 同上 |
-| key_findings | 主要发现（含关键数值与单位） | 同上 |
+| key_findings | 主要发现：**≥3 条**，且含论文报告的关键数值与单位/口径（如 `a=0.50`、`67.5%`、`n=169`） | 同上 |
 | limitations | 作者承认的局限 + 你识别但未声明的边界（分开标注） | 同上 |
 
 每项均为 `{ "value": ..., "anchor": {...}, "status": "reported|not_reported|cannot_determine" }`。

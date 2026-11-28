@@ -299,6 +299,42 @@ def main():
           (vj8.get("metrics", {}).get("numeric_anchor_rate") or 1) <
           (metrics.get("numeric_anchor_rate") or 1), vj8.get("metrics"))
 
+    # ---- thin-content guard: dropping the headline numbers must be visible to the checker
+    thin = good_result(pre + ".pages.jsonl")
+    q = thin["note"]["paper"]["title"]["anchor"]["quote"]
+    # number-dense material: the guard only fires when the source itself is numeric
+    dense_pages = os.path.join(WORK, "dense.pages.jsonl")
+    with open(dense_pages, "w", encoding="utf-8") as fh:
+        digits = " ".join(str(1000 + i) for i in range(120))
+        for page in (1, 2, 3):
+            fh.write(json.dumps({"page": page, "text": f"{q} {digits}"}, ensure_ascii=False) + "\n")
+    thin["note"]["paper_card"]["key_findings"] = [
+        {"value": "模型规模与训练数据应等比例扩展", "anchor": {"page": 1, "quote": q}}]
+    bp9 = os.path.join(WORK, "result_thin_findings.json")
+    write_json(bp9, thin)
+    v = validate(bp9, case, dense_pages, pre + ".structure.json")
+    vj9 = json.loads(v.stdout) if v.stdout.strip().startswith("{") else {}
+    check("metrics.thin_findings_warns",
+          any("key_findings" in w for w in vj9.get("warnings", [])), vj9.get("warnings"))
+    check("metrics.thin_findings_metric",
+          (vj9.get("metrics", {}).get("key_findings_chars") or 0) > 0, vj9.get("metrics"))
+    check("metrics.thin_findings_exit0", v.returncode == 0, v.stdout)
+
+    rich = good_result(pre + ".pages.jsonl")
+    rq = rich["note"]["paper"]["title"]["anchor"]["quote"]
+    rich["note"]["paper_card"]["key_findings"] = [
+        {"value": "accuracy improves by 3.5 percent under condition X", "anchor": {"page": 1, "quote": rq}},
+        {"value": "the effect holds for all 100 synthetic samples", "anchor": {"page": 1, "quote": rq}},
+        {"value": "runtime grows linearly up to 12 layers", "anchor": {"page": 1, "quote": rq}},
+    ]
+    bp10 = os.path.join(WORK, "result_rich_findings.json")
+    write_json(bp10, rich)
+    v = validate(bp10, case, dense_pages, pre + ".structure.json")
+    vj10 = json.loads(v.stdout) if v.stdout.strip().startswith("{") else {}
+    check("metrics.good_findings_no_thin_warning",
+          not any("key_findings" in w for w in vj10.get("warnings", [])),
+          vj10.get("warnings"))
+
     dup = good_result(pre + ".pages.jsonl")
     dup["note"]["knowledge_points"].append(
         {"id": "KP-004", "type": "metric", "term": "Accuracy gain",

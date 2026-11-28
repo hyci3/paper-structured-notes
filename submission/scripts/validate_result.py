@@ -60,6 +60,16 @@ def contract_fields(case: dict) -> list:
     return [n for n in names if isinstance(n, str) and n]
 
 
+def card_text(value) -> str:
+    """Flatten a paper_card field that may be a string, a {value} dict, or a list of them."""
+    if isinstance(value, dict):
+        return str(value.get("value", ""))
+    if isinstance(value, list):
+        parts = [str(v.get("value", "")) if isinstance(v, dict) else str(v) for v in value]
+        return " ".join(p for p in parts if p.strip())
+    return str(value or "")
+
+
 def walk_anchors(node, path="root"):
     if isinstance(node, dict):
         if "page" in node and "quote" in node:
@@ -211,7 +221,8 @@ def main() -> None:
     card = (note.get("paper_card") or {}) if isinstance(note, dict) else {}
     metrics = {"sections": 0, "sections_with_anchor": 0, "section_anchor_coverage": None,
                "numeric_claims": 0, "numeric_claims_anchored": 0, "numeric_anchor_rate": None,
-               "knowledge_points": 0, "duplicate_knowledge_points": 0}
+               "knowledge_points": 0, "duplicate_knowledge_points": 0,
+               "key_findings_chars": 0, "material_digits": 0}
     if isinstance(note, dict):
         for key in CARD:
             if key not in card:
@@ -219,6 +230,23 @@ def main() -> None:
             elif isinstance(card[key], dict) and not str(card[key].get("value", "")).strip() \
                     and card[key].get("status") not in ("not_reported", "cannot_determine"):
                 warnings.append(f"paper_card.{key} empty without honest status")
+
+        # --- thin-content guard: dropping the paper's headline numbers is a silent quality
+        # loss that anchor metrics never catch, so check it explicitly when material is numeric.
+        kf = card.get("key_findings")
+        kf_text = card_text(kf)
+        digits = sum(len(re.findall(r"\d", t)) for t in pages.values()) if pages else 0
+        metrics["key_findings_chars"] = len(kf_text.strip())
+        metrics["material_digits"] = digits
+        if kf_text.strip() and digits >= 200:
+            if not re.search(r"\d", kf_text):
+                warnings.append(
+                    "paper_card.key_findings cites no number while the material reports "
+                    f"{digits} digits; state the headline quantitative result with its unit")
+            elif len(kf_text.strip()) < 80:
+                warnings.append(
+                    f"paper_card.key_findings looks thin ({len(kf_text.strip())} chars) for "
+                    "material of this density; list the main findings separately")
         sections = note.get("sections") or []
         if not sections:
             warnings.append("note.sections is empty")
