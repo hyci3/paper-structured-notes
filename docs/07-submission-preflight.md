@@ -10,73 +10,79 @@
 | 官方评分方式 | `scoring.strategy = human_review_only`（"No automated scoring; reviewers grade attempts manually."），0–100 分 |
 | 本题历史 attempt | 0（`attempt list` 中 8 条记录均属兄弟赛题） |
 
-## 2. 官方任务书的硬约束（`task download` 得到，比网页版更权威）
+## 2. 官方任务书的硬约束（`task download` 得到）
 
 - 运行时：`/app/submission/SKILL.md`；评测方安装到 `/skills/weekly-skill`；输入 `/input/case.json` + `task.md`；产物 `/app/output`，含 `result.json`、全部 `output_contract` 字段与 `case_id`。
 - 预算：64 次模型请求 / 900 秒 / 每次响应 16384 token；3 案例 × 3 次重复。
 - Skill 资源上限：≤50 个 UTF-8 文本文件、单文件 ≤500 KB、合计 ≤2 MB、无符号链接。
-- **轨迹**："Model, source/case versions, runtime, budgets and actual native traces are recorded by the platform; do not invent benchmark scores."
-- **GitHub 链接**：要求在提交目录根路径放置 `GITHUB_URL.txt`，第一行写链接，第二行可选作品相对路径；评审需在未登录状态可打开。
+- 轨迹：实际 native trace 由平台记录；参赛方不得编造分数或轨迹。
+- GitHub 链接：要求在提交目录根放置 `GITHUB_URL.txt`，第一行为链接，第二行可选作品相对路径。
 
-## 3. 本地可执行的检查（已跑）
+## 3. 安装态自检
 
 | 检查 | 方法 | 结果 |
 |---|---|---|
-| 安装态可用性 | 把 `submission/` 的 4 项复制到 `skills/weekly-skill/`，以安装路径运行脚本 | `extract_exit=0`，`mode=hybrid`，6 页 6 节 |
-| 结果校验 | 用打包内的 `validate_result.py` 校验既有真实结果 | `valid=True`，6 契约字段，181/181 锚点 |
-| 绝对路径依赖 | 扫描 `*.md`/`*.py` 中的盘符与 home 路径 | 0 处 |
-| 包体积 | `submission/` 全量统计 | 14 文件 / 86,284 B / 单文件最大 25,272 B / 0 符号链接，均在限内 |
-| `task preflight` | 对下载的任务目录执行 | 不适用：该校验面向出题方打包格式（harbor 布局），4 项 error 属预期 |
+| 安装态可用性 | `submission/` 四项复制到 `skills/weekly-skill/`，按安装路径运行 | `extract_exit=0`，`mode=hybrid`，6 页 6 节 |
+| 结果校验 | 用打包内 `validate_result.py` 校验既有真实结果 | `valid=True`，6 契约字段，181/181 锚点 |
+| 绝对路径依赖 | 扫描 `*.md`/`*.py` 中盘符与 home 路径 | 0 处 |
+| 包体积 | `submission/` 全量统计 | 14 文件 / 86,284 B / 单文件最大 25,272 B / 0 符号链接 |
 
-## 4. 被阻断的两条命令（原样输出）
+## 4. 轨迹导出与校验
 
-**`playground trace validate`**：本机唯一的近期 JSONL 为 `~/.zcode/cli/rollout/model-io-sess_d41e1173-*.jsonl`（33.3 MB，模型 I/O 遥测）。
+本机没有任何 Codex/Claude Code/OpenCode 会话文件；原始日志里的 `~/.zcode/cli/rollout/*.jsonl` 经核对与本工作无关（75 行中 0 次出现本题字符串），且 `trace validate` 判定 `77 events / 0 usable`，不能使用。
 
-```json
-{"path": "...model-io-sess_d41e1173...jsonl", "format": "jsonl",
- "jsonl_events": 77, "usable_events": 0, "valid": false}
+真实记录位于 `~/.bohrium/brain.db`（SQLite）：`sessions` / `runs` / `events` 三表保存会话、轮次与全部事件（`system/message`、`user/message`、`assistant/message`、`tool/call`、`tool/result`）。本次会话 id `c74241d3-1db0-4bfa-b0d7-5487cfb01f9e`，5 个 run 与对话轮次一一对应（拉取指南 / 继续 / 多论文测试 / 交前先验 / 本次提问）。
+
+导出工具：`tools/export_trace.py`（只读连接，按 `seq` 顺序输出 conversation-record JSONL，角色为 system / user / assistant / tool）。忠实导出，不做改写；仅当单条工具输出超过阈值（默认 20,000 字符）时截断并写入 `…[truncated N chars]` 标记。
+
+| 项 | 值 |
+|---|---|
+| 输出 | `tests/.work/trace/session.jsonl` |
+| 行数 / 角色 | 543 行：system 1、user 10、assistant 226、tool 306 |
+| 截断 | 0 条 |
+| `trace validate` | `jsonl_events=543, usable_events=543, valid=true` |
+
+## 5. dry-run 打包与校验
+
+```bash
+playground submit --challenge-id product-arena-06-6d8cf72b \
+  --outputs submission --skill submission \
+  --trace tests/.work/trace/session.jsonl \
+  --model "dsflash-high+dspro-high" --harness scimaster --dry-run
 ```
 
-该文件 75 行中 0 次出现本题或本次工作的字符串（`weekly-skill`、`product-arena-06`），确认是**本机另一个无关会话**，不能作为轨迹；其格式（模型请求/响应记录）也不在 CLI 接受的三种格式内。
+| 项 | 值 |
+|---|---|
+| 状态 | `status=dry_run`（未创建 attempt，未占提交次数） |
+| bundle | `playground-arm.zip`，3,355,788 B，SHA-256 `617251fe…d422a89` |
+| 内容 | 56 项：`outputs/` 与 `results/`（各 14）、`skills/`（15）、`traces/`、`native_trace/`、`raw_messages.jsonl`、`Dockerfile`、`src/reproduce.py`、`requirements.txt`、`characterization.json` |
+| `trace_steps` | 543（全部事件被解析为轨迹步骤） |
+| 自动探测的元数据 | 曾把 harness 误判为 `opencode`、model 记为 `unknown` |
+| 显式声明后 | `model=dsflash-high+dspro-high`、`harness=scimaster`，`model_source=declared`、`harness_source=declared` |
 
-**`playground submit --dry-run`**：缺少轨迹时在打包前即被拦截。
+模型分布（`assistant/message.source`）：`scix/dsflash-high` 209 次、`scix/dspro-high` 13 次，故声明为二者组合而非单一模型名。
 
-```text
-error: no agent trace was found automatically.
-A trajectory is REQUIRED for every agent submission.
-exit=1
-```
-
-执行后 `attempt list` 中本题仍为 0 条，确认 **dry-run 未创建 attempt、未占用提交次数**。
-
-## 5. 缺件
+## 6. 缺件
 
 | 缺件 | 影响 | 解除条件 |
 |---|---|---|
-| 真实 agent 轨迹（native session JSONL / conversation-record JSONL / `{"steps":[...]}`） | `trace validate` 与 `submit` 均被阻断 | 用支持格式的 agent（Codex / Claude Code / OpenCode / 官方 DeepSeek Harness）在本题案例上真实运行一次，取其 session 文件 |
-| `GITHUB_URL.txt` | 附加 5 分无法获得；交付要求未满足 | 提供公开仓库 URL |
+| `GITHUB_URL.txt` | 附加 5 分无法获得；交付要求未满足 | 提供公开仓库 URL（首行） |
 
-CLI 明确禁止伪造轨迹（"Never fabricate a trajectory"），因此未用开发期日志拼接或改写生成轨迹文件。
-
-## 6. 拿到轨迹后的执行序列
+## 7. 正式提交（待授权）
 
 ```bash
-# 1) 校验轨迹可读
-playground trace validate --trace <session.jsonl>
+# 会话仍在继续，提交前重新导出一次轨迹并复验
+python tools/export_trace.py --out tests/.work/trace/session.jsonl
+playground trace validate --trace tests/.work/trace/session.jsonl
 
-# 2) 打包 + 校验（不占提交次数）
 playground submit --challenge-id product-arena-06-6d8cf72b \
   --outputs submission --skill submission \
-  --trace <session.jsonl> --dry-run
-
-# 3) 正式提交（消耗 1 次）
-playground submit --challenge-id product-arena-06-6d8cf72b \
-  --outputs submission --skill submission \
-  --trace <session.jsonl> --model <MODEL> --harness <HARNESS>
+  --trace tests/.work/trace/session.jsonl \
+  --model "dsflash-high+dspro-high" --harness scimaster
 ```
 
-## 7. 结论
+## 8. 结论
 
-- 包本身在"安装态"下可运行、可校验，体积与文件数合规，无绝对路径依赖。
-- 第 4 步的两条命令**均被同一前置条件阻断**：没有本次工作的真实会话轨迹。这是外部条件缺失，不是包缺陷。
-- 在缺轨迹的情况下仍强行提交，只可能靠伪造轨迹，违反 CLI 与任务书两条明文规定，故未执行。
+- 第 4 步的两项检查全部通过：轨迹可读（543/543），打包与校验通过（`status=dry_run`，无错误）。
+- 包在安装态下可运行、可校验，体积与文件数合规，无绝对路径依赖。
+- 正式提交尚缺两项外部输入：`GITHUB_URL.txt` 的内容，以及提交授权（消耗 1 次额度）。
