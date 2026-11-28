@@ -71,21 +71,27 @@ playground submit --challenge-id product-arena-06-6d8cf72b \
 | 最小调用示例（`submission/examples/`） | 已就位，示意输出已标注为示例 |
 | `GITHUB_URL.txt` | 已就位：`https://github.com/hyci3/paper-structured-notes` |
 
-## 7. 正式提交（待授权）
+## 7. 正式提交（已执行）
 
 ```bash
-# 会话仍在继续，提交前重新导出一次轨迹并复验
-python tools/export_trace.py --out tests/.work/trace/session.jsonl
-playground trace validate --trace tests/.work/trace/session.jsonl
-
 playground submit --challenge-id product-arena-06-6d8cf72b \
   --outputs submission --skill submission \
   --trace tests/.work/trace/session.jsonl \
   --model "dsflash-high+dspro-high" --harness scimaster
 ```
 
+| 项 | 值 |
+|---|---|
+| attempt id | `119430` |
+| 提交时间 | 2026-11-28 15:11 (+08:00) |
+| 状态 | `submitted`；`scoringState.state=queued`，`scoreIsFinal=false` |
+| bundle SHA-256 | `190b361a26768b70a46b18684a489c8236b2bbd717a93b14d9ca31b689072817` |
+| 轨迹 | 592 / 592 事件可用；`raw_messages` 已上传（`traces/119430/raw_messages.jsonl`） |
+| 额度 | `countsTowardQuota=false` |
+| 查看 | `playground status --attempt-id 119430`；页面 <https://play.bohrium.com/#challenge/product-arena-06-6d8cf72b> |
+
 ## 8. 结论
 
-- 第 4 步的两项检查全部通过：轨迹可读（543/543），打包与校验通过（`status=dry_run`，无错误）。
+- 第 4 步的两项检查全部通过：轨迹可读（592/592），打包与校验通过（`status=dry_run`，无错误）。
 - 交付材料齐备：Skill、说明、示例、GitHub 链接均已就位；包在安装态下可运行，体积与文件数合规，无绝对路径依赖。
-- 唯一剩余动作为正式提交，需用户授权（消耗 1 次额度）。
+- 已按授权正式提交，attempt `119430` 进入评审队列。评分由人工完成，无自动分数回传。
