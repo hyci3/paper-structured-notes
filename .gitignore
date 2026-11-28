@@ -6,3 +6,5 @@ __pycache__/
 web/
 tests/.work/
 tests/fixtures/*.pdf
+tests/fixtures/*.txt
+tests/fixtures/*.xml
