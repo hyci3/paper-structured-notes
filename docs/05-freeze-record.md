@@ -8,9 +8,9 @@
 | 工作副本 | `skill/` |
 | 提交副本 | `submission/` |
 | 运行时文件数 | 8 |
-| 运行时总字节 | 74,724 |
+| 运行时总字节 | 75,643 |
 | 单文件最大 | 28,661（scripts/extract_structure.py） |
-| 聚合 SHA-256 | `76824c608c9cbe8a62c2176d84279d9dc6a3a3105282839afb68a4633e734a4d` |
+| 聚合 SHA-256 | `6192a76ef9924edc7d1db95a8e70162b4f7639419d6ad58e988c2d7fc71d1d34` |
 | 哈希清单 | `docs/manifest.json` |
 | 符号链接 | 0 |
 | 编码/换行 | UTF-8、LF、末尾换行（`.gitattributes` 强制 `skill/** eol=lf`） |
@@ -22,7 +22,7 @@
 |---|---|---|
 | SKILL.md | 9,883 | c85bb59c9e29 |
 | references/note-schema.md | 5,278 | 7cf4ba86d631 |
-| references/pdf-parsing.md | 5,889 | d9e8d041ccf9 |
+| references/pdf-parsing.md | 6,808 | 686dc05caf44 |
 | references/uncertainty.md | 2,354 | 37e93516f415 |
 | scripts/extract_structure.py | 28,661 | 2257c5d1d7e4 |
 | scripts/render_note.py | 5,998 | e660c03a0b56 |

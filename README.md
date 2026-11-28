@@ -14,8 +14,8 @@ Bohrium「Product Arena」赛题 `product-arena-06-6d8cf72b`：创作一个可�
 ## 状态
 
 - 需求契约、Skill 实现、参考文件、脚本、示例与测试基座已完成。
-- 最终全量门：`python tests/run_tests.py` → 124/124 通过（含留出双栏论文、5 篇多论文语料、扫描件与加密 PDF）。
-- 冻结快照：8 个运行时文件 / 72,195 字节 / 聚合 SHA-256 `5bfef387…6222d3`（见 `docs/05-freeze-record.md`）。
+- 最终全量门：`python tests/run_tests.py` → 148/148 通过（含留出论文、10 篇跨领域语料、扫描件与加密 PDF）。
+- 冻结快照：8 个运行时文件 / 75,643 字节 / 聚合 SHA-256 `6192a76e…1d1d34`（见 `docs/05-freeze-record.md`）。
 - 两次隔离包 Agent 试用通过（`valid=True`，锚点 204/204 与 181/181）；A/B 对照与语义独立核对见 `docs/09`、`docs/08`。
 - 平台提交前验：`trace validate` 通过；`submit --dry-run` 通过（未创建额外 attempt）。见 `docs/07-submission-preflight.md`。
 - GitHub 公开链接：<https://github.com/hyci3/paper-structured-notes>，已写入 `submission/GITHUB_URL.txt`。
