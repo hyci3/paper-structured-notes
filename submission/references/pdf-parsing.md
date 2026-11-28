@@ -8,7 +8,7 @@
 | 2 | `pdftotext -layout` | 保留版式的逐页文本，页间以 `\f` 分隔 | 正文阅读、引文核对 |
 | 3 | 宿主 Agent 自带 PDF 能力 | 视宿主而定 | 前两者都不可用时兜底 |
 
-`scripts/extract_structure.py` 自动按 1→2 降级，并输出 `mode` 字段说明实际用的哪一层。
+`scripts/extract_structure.py` 自动按 1→2 降级，并输出 `mode` / `structure_mode` / `text_mode` 说明实际用的哪一层。默认 `mode=hybrid`：章节结构用 1（字号），页文本用 2（阅读顺序更稳）；**双栏页逐页改用字体模式的按栏顺序文本**，单栏页保留 pdftotext 文本。
 
 ## 2. 逐页文本与页码
 

@@ -21,6 +21,8 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 sys.path.insert(0, SCRIPTS)
 
 import make_synthetic_pdf  # noqa: E402
+import extract_structure as es  # noqa: E402
+import validate_result as vr  # noqa: E402
 
 CHECKS = []
 
@@ -108,6 +110,22 @@ def good_result(pages_path):
 
 def main():
     os.makedirs(WORK, exist_ok=True)
+
+    # ---- unit rules (no PDF needed)
+    def fake_line(text, size=10, bold=False, numeric=0):
+        return {"text": text, "size": size, "bold": bold, "numeric": numeric,
+                "top": 0, "left": 0}
+
+    check("unit.cn_heading", es.is_heading(fake_line("一、引言"), 10, None) is True)
+    check("unit.cn_subheading", es.is_heading(fake_line("（二）研究方法"), 10, None) is True)
+    check("unit.cn_body_not_heading",
+          es.is_heading(fake_line("本文提出了一种新的方法用于图像分类任务"), 10, None) is False)
+    check("unit.compact_hyphen",
+          vr.compact("under-trained") == vr.compact("under-\ntrained"),
+          (vr.compact("under-trained"), vr.compact("under-\ntrained")))
+    check("unit.compact_ws",
+          vr.compact("A  b\nc") == vr.compact("a bc"), "")
+
     pdf = os.path.join(WORK, "synthetic.pdf")
     make_synthetic_pdf.build(pdf)
 
@@ -118,6 +136,11 @@ def main():
     st = load(pre + ".structure.json")
     titles = [s["title"] for s in st["sections"]]
     check("synth.font.page_count==3", st["page_count"] == 3, st["page_count"])
+    if __import__("shutil").which("pdftotext"):
+        check("synth.font.hybrid_mode",
+              st.get("mode") == "hybrid" and st.get("structure_mode") == "font"
+              and st.get("text_mode") == "pdftotext",
+              (st.get("mode"), st.get("structure_mode"), st.get("text_mode")))
     check("synth.font.expected_sections",
           all(any(e in t for t in titles) for e in make_synthetic_pdf.EXPECTED_SECTIONS),
           titles)
@@ -251,6 +274,12 @@ def main():
             check("real.no_axis_false_positive",
                   not any("4.00" in t or "Train. FLOPs" in t for t in t1), t1)
             check("real.font_text_agree", t1 == t2, (t1, t2))
+            with open(os.path.join(WORK, "real_font.pages.jsonl"), encoding="utf-8") as fh:
+                p1_real = json.loads(fh.readline())["text"]
+            check("real.page1_abstract_intact",
+                  "We investigate the optimal model size" in p1_real
+                  and "Jordan Hoffmann" in p1_real,
+                  p1_real[:160])
     else:
         check("real.SKIPPED_fixture_missing", True,
               "tests/fixtures/chinchilla.pdf absent; real-paper checks not executed")

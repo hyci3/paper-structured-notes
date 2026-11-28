@@ -1,35 +1,39 @@
 {
-  "runtime_files": 7,
-  "total_bytes": 41869,
-  "max_file_bytes": 16029,
+  "runtime_files": 8,
+  "total_bytes": 52629,
+  "max_file_bytes": 18697,
   "files": {
     "SKILL.md": {
-      "sha256": "2687bb451ab8fc914ee76201bc51f0bfe87e2808f23a813f38b72f87539a1bfb",
-      "bytes": 6270
+      "sha256": "d8bbd2dba63ed40bcd71ecb75e0450ec57913b9d0d1f7ff585ba8ffaa50ce7a4",
+      "bytes": 7386
     },
     "assets\\note-template.md": {
       "sha256": "bb425627bc5437e218ad416bcf8b29f22b1dba0539e810ef7a98c8e6821e5e94",
       "bytes": 1537
     },
     "references\\note-schema.md": {
-      "sha256": "0dbd59a0be322edfd935d9795ed5781b3b5e71d7382dc8f2dbfd02029450b5ee",
-      "bytes": 3900
+      "sha256": "70f2147d9ca3391f450985010b6342ef5b6d0b4d5738d3cded7b992ba3ce8473",
+      "bytes": 4440
     },
     "references\\pdf-parsing.md": {
-      "sha256": "15545f1ddc3a2051b4ced47c74e82559adfde05dfb5838ee6c3d341442fa8df9",
-      "bytes": 3851
+      "sha256": "8b5650b59a802189e3addfa3a1a78c40419457abc42ac20068485224746011bc",
+      "bytes": 4070
     },
     "references\\uncertainty.md": {
-      "sha256": "132f99c1c1757ae55285fa94d0f1f33c2aacf9dcfc45c9d1e07a3e3c5fb700c7",
-      "bytes": 1931
+      "sha256": "37e93516f415900bb56ab7dd155a4d857feb9059e656748c441396689ca0d3c3",
+      "bytes": 2354
     },
     "scripts\\extract_structure.py": {
-      "sha256": "1cec59e19ee186c19cad291767e4bb2c1fd3cf242a3915efb79106b90271f93d",
-      "bytes": 16029
+      "sha256": "21c25144c31479eea8a1f23b0e8c85977d57b3cd336162c09945ef18a42d85c6",
+      "bytes": 18697
+    },
+    "scripts\\render_note.py": {
+      "sha256": "808b2a87e3776d271f0a8d82f274a9d9896709b9096aecb53cb45fea02826870",
+      "bytes": 4640
     },
     "scripts\\validate_result.py": {
-      "sha256": "63e3940353451fcad3338affa23b83ba7c36cae61c8ce2cb8931fcde82031ac3",
-      "bytes": 8351
+      "sha256": "f9a8e2bc111a53d1f15d698a175239fad87731f3c1bdd1f34d1c0e9f249308c5",
+      "bytes": 9505
     }
   }
 }

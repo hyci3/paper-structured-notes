@@ -22,7 +22,13 @@
 - 记录：`{ "item": "...", "sides": [{"value": "...", "anchor": {}}, {"value": "...", "anchor": {}}], "resolution": "采用哪一方及理由" }`
 - 措辞示例：「摘要称提升 7%，§4.2 表 3 为 6.8%，差异在四舍五入范围内，正文采用 6.8%。」
 
-## 4. 写作纪律
+## 4. out_of_scope（任务范围外，主动跳过）
+
+- 定义：材料中存在，但 `task.md` 明确不要求处理（如只做正文、跳过 References/Appendix）。
+- 记录：`{ "item": "Appendix A–D", "pages": "22-36", "reason": "task.md 限定正文" }`
+- 用途：把"主动跳过"与"作者未写"（not_reported）、"读不准"（cannot_determine）分开，避免把范围裁剪误记为论文缺陷。
+
+## 5. 写作纪律
 
 - 每条不确定性都要能指回位置（页码/章节/图表）；没有位置的"不确定"视为未完成。
 - 不确定项不得进入 `paper_card.key_findings` 的确定陈述；如需提及，明确标注 `cannot_determine`。

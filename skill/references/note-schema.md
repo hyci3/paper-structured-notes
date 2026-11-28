@@ -10,14 +10,18 @@
   "<output_contract 字段 1>": "...",
   "<output_contract 字段 2>": "...",
   "note": { "paper": {}, "paper_card": {}, "sections": [], "knowledge_points": [] },
-  "sources": [ { "file": "...", "pages": 36, "mode": "font|text|agent", "sha256": "..." } ],
-  "uncertainty": { "not_reported": [], "cannot_determine": [], "conflicts": [] },
+  "sources": [ { "file": "...", "pages": 36, "mode": "font|text|hybrid|agent", "sha256": "..." } ],
+  "uncertainty": { "not_reported": [], "cannot_determine": [], "conflicts": [], "out_of_scope": [] },
   "status": "success|partial|failed|blocked|material_missing|cannot_determine|refused|not_run",
   "status_reason": "...",
   "change_log": [ { "step": "...", "action": "..." } ],
   "semantic_validation": "not_performed|performed"
 }
 ```
+
+**契约字段映射**：`output_contract` 的字段必须逐个出现。若契约要求 `string` 而本 schema 用富对象，契约字段填纯文本 `value`，富对象留在 `note`；两者不得矛盾。契约字段为空会被校验器记为 warning。
+
+**mode 取值**：`hybrid` 表示章节结构来自 pdftohtml 字号、页文本来自 pdftotext（推荐默认）；`structure_mode`/`text_mode` 分别记录两层来源。`font`/`text` 表示两层同源；`agent` 表示由宿主 PDF 能力完成。
 
 ## 2. 锚点（Anchor）
 

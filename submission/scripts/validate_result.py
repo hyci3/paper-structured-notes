@@ -27,6 +27,8 @@ CARD = ["research_question", "data", "method", "conditions", "key_findings", "li
 
 def compact(s: str) -> str:
     s = s.replace("-\n", "").replace("-\r\n", "")
+    # remove hyphens between letters so "under-trained" and "under-\ntrained" both normalize
+    s = re.sub(r"(?<=[A-Za-z])-(?=[A-Za-z])", "", s)
     s = re.sub(r"\s+", "", s)
     return s.lower()
 
@@ -128,6 +130,9 @@ def main() -> None:
     missing = [n for n in names if n not in result]
     if missing:
         errors.append("missing output_contract fields: " + ", ".join(missing))
+    empty = [n for n in names if n in result and result[n] in (None, "", [], {})]
+    if empty:
+        warnings.append("empty output_contract fields: " + ", ".join(empty))
 
     # status
     status = result.get("status")
@@ -138,6 +143,8 @@ def main() -> None:
 
     # anchors
     page_count = structure.get("page_count") or (max(pages) if pages else 0)
+    section_titles = [s.get("title", "") for s in (structure.get("sections") or [])
+                      if isinstance(s, dict) and s.get("title")]
     checked = verified = unverified = 0
     for path, anchor in walk_anchors(result):
         quote = anchor.get("quote")
@@ -145,9 +152,15 @@ def main() -> None:
         if not isinstance(quote, str) or not quote.strip():
             errors.append(f"{path}: anchor quote empty")
             continue
+        if len(quote.split()) > 15:
+            warnings.append(f"{path}: quote longer than 15 words")
         if not isinstance(page, int) or isinstance(page, bool) or page < 1:
             errors.append(f"{path}: anchor page must be positive int, got {page!r}")
             continue
+        sec = anchor.get("section")
+        if isinstance(sec, str) and sec and section_titles \
+                and not any(sec == t or sec in t or t in sec for t in section_titles):
+            warnings.append(f"{path}: anchor.section {sec!r} matches no detected section")
         checked += 1
         if page_count and page > page_count:
             errors.append(f"{path}: anchor page {page} > page_count {page_count}")
@@ -185,6 +198,14 @@ def main() -> None:
 
     if "semantic_validation" not in result:
         warnings.append("semantic_validation not declared (write not_performed if not reviewed)")
+
+    unc = result.get("uncertainty")
+    if not isinstance(unc, dict):
+        warnings.append("uncertainty missing or not an object")
+    else:
+        for key in ("not_reported", "cannot_determine", "conflicts"):
+            if key not in unc:
+                warnings.append(f"uncertainty.{key} missing")
 
     summary = {
         "valid": not errors,

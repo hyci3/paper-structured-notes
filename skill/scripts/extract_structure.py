@@ -24,7 +24,9 @@ NUM_HEAD = re.compile(r"^(\d+(?:\.\d+)*)\.\s+(\S.*)$")
 NUM_SPACE = re.compile(r"^(\d+)\s+([A-Z][^\n]*)$")
 CANON = re.compile(
     r"^(abstract|references|acknowledge?ments|appendix(?:\s+[A-Z0-9]+)?)\s*$", re.I)
-CAPTION = re.compile(r"^(figure|fig\.?|table)\s*\d+", re.I)
+CN_HEAD = re.compile(r"^([一二三四五六七八九十]+)[、.]\s*(\S.*)$")
+CN_SUB = re.compile(r"^[（(]([一二三四五六七八九十]+)[）)]\s*(\S.*)$")
+CAPTION = re.compile(r"^(figure|fig\.?|table|图|表)\s*\d+", re.I)
 
 HEADING_WORDS = {
     "introduction", "background", "related work", "related works", "method",
@@ -33,6 +35,10 @@ HEADING_WORDS = {
     "discussion", "conclusion", "conclusions", "limitations", "future work",
     "references", "appendix", "acknowledgments", "acknowledgements",
     "supplementary", "data availability", "ethics statement",
+    # Chinese headings (exact whole-line match)
+    "摘要", "引言", "绪论", "背景", "相关工作", "研究方法", "方法", "材料与方法",
+    "实验", "实验设置", "结果", "结果与分析", "讨论", "结论", "局限", "局限性",
+    "参考文献", "附录", "致谢", "数据分析",
 }
 
 
@@ -125,6 +131,10 @@ def column_split(page: dict) -> int:
     if len(els) < 40 or page["width"] <= 0:
         return 0
     mid = page["width"] * 0.5
+    # full-width elements (title/abstract blocks) indicate a single-column region
+    full = [e for e in els if e["left"] < mid * 0.90 and (e["left"] + e["width"]) > mid * 1.10]
+    if len(full) > len(els) * 0.12:
+        return 0
     left = [e for e in els if e["left"] < mid * 0.88]
     right = [e for e in els if e["left"] > mid * 1.06]
     near = [e for e in els if mid * 0.88 <= e["left"] <= mid * 1.06]
@@ -187,6 +197,8 @@ def heading_level(title: str) -> int:
     m = re.match(r"^(\d+(?:\.\d+)*)", title)
     if m:
         return m.group(1).count(".") + 1
+    if CN_SUB.match(title):
+        return 2
     return 1
 
 
@@ -224,6 +236,10 @@ def is_heading(line: dict, body: float, nxt: dict | None) -> bool:
     m2 = NUM_SPACE.match(text)
     if m2 and int(m2.group(1).split(".")[0]) <= 60 and len(text) <= 80 \
             and line["size"] >= body + 1.5:
+        return True
+    if CN_HEAD.match(text) and len(text) <= 120:
+        return True
+    if CN_SUB.match(text) and len(text) <= 120:
         return True
     if CANON.match(text) and len(text) <= 60:
         return True
@@ -283,11 +299,28 @@ def detect_sections_font(pages: list, warnings: list) -> tuple:
     return body, sections
 
 
+def page_text_of(page: dict) -> str:
+    return "\n".join(l["text"] for l in build_lines(page))
+
+
 def page_texts_font(pages: list) -> list:
+    return [{"page": p["page"], "text": page_text_of(p)} for p in pages]
+
+
+def merge_page_texts(font_pages: list, text_pages: list, warnings: list) -> list:
+    """Per page: column-aware font text for two-column pages, pdftotext text otherwise."""
+    fmap = {p["page"]: p for p in font_pages}
     out = []
-    for p in pages:
-        lines = build_lines(p)
-        out.append({"page": p["page"], "text": "\n".join(l["text"] for l in lines)})
+    two_col = 0
+    for tp in text_pages:
+        fp = fmap.get(tp["page"])
+        if fp is not None and column_split(fp):
+            out.append({"page": tp["page"], "text": page_text_of(fp)})
+            two_col += 1
+        else:
+            out.append(tp)
+    if two_col:
+        warnings.append(f"{two_col} two-column page(s): page text taken from column-aware font mode")
     return out
 
 
@@ -296,11 +329,11 @@ def page_texts_font(pages: list) -> list:
 def page_texts_pdftotext(pdf: str, out_path: str) -> list:
     exe = shutil.which("pdftotext")
     if not exe:
-        die("pdftotext not found", 3)
+        raise RuntimeError("pdftotext not found")
     proc = subprocess.run([exe, "-layout", "-enc", "UTF-8", pdf, out_path],
                           capture_output=True, text=True)
     if proc.returncode != 0:
-        die(f"pdftotext failed: {proc.stderr.strip()}", 4)
+        raise RuntimeError(f"pdftotext failed: {proc.stderr.strip()}")
     with open(out_path, "r", encoding="utf-8", errors="replace") as fh:
         raw = fh.read()
     chunks = raw.split("\f")
@@ -331,6 +364,8 @@ def detect_sections_text(pages: list, warnings: list) -> list:
                 ok = True
             m2 = NUM_SPACE.match(s)
             if m2 and int(m2.group(1)) <= 60 and len(s) <= 80:
+                ok = True
+            if CN_HEAD.match(s) or CN_SUB.match(s):
                 ok = True
             if CANON.match(s) and len(s) <= 60:
                 ok = True
@@ -386,6 +421,8 @@ def main() -> None:
     pages = []
     sections = []
     body = 0.0
+    structure_mode = mode
+    text_mode = mode
     if mode == "font":
         xml = prefix + ".pdf2xml.xml"
         cmd = ["pdftohtml", "-xml", "-i", "-q"]
@@ -396,6 +433,7 @@ def main() -> None:
         if proc.returncode != 0 or not os.path.isfile(xml):
             warnings.append(f"pdftohtml failed ({proc.returncode}); falling back to pdftotext")
             mode = "text"
+            structure_mode = "text"
         else:
             pages = parse_pdf2xml(xml)
             try:
@@ -404,12 +442,29 @@ def main() -> None:
                 pass
         if mode == "font":
             body, sections = detect_sections_font(pages, warnings)
-            page_texts = page_texts_font(pages)
+            structure_mode = "font"
+            # page text from pdftotext is more reliable for reading order than font-mode lines
+            try:
+                text_pages = page_texts_pdftotext(args.pdf, prefix + ".rawtext.txt")
+                if args.max_pages > 0:
+                    text_pages = text_pages[: args.max_pages]
+                page_texts = merge_page_texts(pages, text_pages, warnings)
+                text_mode = "pdftotext"
+                mode = "hybrid"
+            except RuntimeError as exc:
+                warnings.append(f"pdftotext page text unavailable ({exc}); using font-derived text")
+                page_texts = page_texts_font(pages)
+                text_mode = "font"
     if mode == "text":
-        page_texts = page_texts_pdftotext(args.pdf, prefix + ".rawtext.txt")
+        try:
+            page_texts = page_texts_pdftotext(args.pdf, prefix + ".rawtext.txt")
+        except RuntimeError as exc:
+            die(str(exc), 4)
         if args.max_pages > 0:
             page_texts = page_texts[: args.max_pages]
         sections = detect_sections_text(page_texts, warnings)
+        structure_mode = "text"
+        text_mode = "pdftotext"
 
     pages_list = [{"page": p["page"], "text": p["text"]} for p in page_texts]
     page_count = len(pages_list)
@@ -419,6 +474,8 @@ def main() -> None:
     structure = {
         "pdf": os.path.basename(args.pdf),
         "mode": mode,
+        "structure_mode": structure_mode,
+        "text_mode": text_mode,
         "page_count": page_count,
         "body_size": body,
         "sections": sections,
@@ -440,6 +497,8 @@ def main() -> None:
 
     print(json.dumps({
         "mode": mode,
+        "structure_mode": structure_mode,
+        "text_mode": text_mode,
         "page_count": page_count,
         "body_size": body,
         "section_count": len(sections),

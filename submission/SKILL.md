@@ -10,7 +10,7 @@ description: Turn a real research paper (PDF) into a chapter-aligned, field-comp
 ## 0. 运行契约（先读，违反即失败）
 
 1. 先读 `/input/case.json` 与 `task.md`；`case.json` 决定 `case_id`、材料路径、`output_contract` 字段与证据范围。**字段名必须原样保留，不得重命名、合并或省略。**
-2. 结果写 `/app/output/result.json`，必须含 `case_id` 与 `output_contract` 的每个字段。工作文件放 `/app/work`。
+2. 结果写 `/app/output/result.json`，必须含 `case_id` 与 `output_contract` 的每个字段。工作文件放 `/app/work`。若这些绝对路径不存在（本地试用），以 case/task 给出的路径或当前工作目录为准，并在 `sources`/`change_log` 记录实际路径。
 3. 预算：64 次模型请求、900 秒、单响应 16384 token。**先落一版可用结果再改进**，不要攒到最后。
 4. 禁止：编造数值/页码/引文；把未报告写成已报告；把推测写成结论；套用与论文无关的通用摘要模板。
 
@@ -19,12 +19,15 @@ description: Turn a real research paper (PDF) into a chapter-aligned, field-comp
 ### 步骤 1：读输入，锁定契约
 - 读 `case.json`：取 `case_id`、材料路径、`output_contract`（字段名与类型）、输入约束、评分证据范围。
 - 读 `task.md`：取任务动作（总结/解析/翻译/问答/提取/核验/结构化）、目标语言、粒度要求。
+- 为 `output_contract` 的**每个字段**记下它要求的内容；最终 `result.json` 中每个字段都必须用 `note` 对应内容或任务语义**显式填充**，不得只把内容放进 `note` 而让契约字段为空。
+- 若契约字段声明为 `string` 而 `note` 用富对象（`{value, anchor}`），契约字段填纯文本 `value`，完整对象留在 `note`；两者语义必须一致。
 - 若 `task.md` 与 `case.json` 冲突：以 `task.md` 的**任务动作**与 `case.json` 的**输出字段**为准，并在 `uncertainty.conflicts` 记录冲突。
 
 ### 步骤 2：解析材料（真实文件，不靠标签猜测）
 - 首选 `scripts/extract_structure.py`：调用 pdftohtml 取字号/位置，或 pdftotext 取带页码文本，输出 `structure.json` 与 `pages.jsonl`（逐页文本）。
 - 命令：`python scripts/extract_structure.py --pdf <PDF> --out <OUT_PREFIX>`
-- 无 pdftohtml 时脚本自动降级为 pdftotext；两者都不可用时，用宿主 Agent 自带的 PDF 读取能力，并**降低锚点粒度声明**（如只给章节级）。
+- 默认 `mode=hybrid`：**章节结构来自 pdftohtml 字号，页文本来自 pdftotext**（pdftotext 的阅读顺序更稳，避免标题页/作者块被误判为双栏）。`structure_mode` 与 `text_mode` 会分别记录；仅当 pdftotext 不可用时退回字体模式的页文本。
+- 无 pdftohtml 时脚本自动降级为 pdftotext 纯文本；两者都不可用时，用宿主 Agent 自带的 PDF 读取能力，并**降低锚点粒度声明**（如只给章节级）。
 - 扫描件无文本层：先判断（文本层字符数极少/大量空白），按 `references/pdf-parsing.md` 的降级表处理，不得臆造内容。
 
 ### 步骤 3：对齐章节结构（对得上）
@@ -53,10 +56,11 @@ description: Turn a real research paper (PDF) into a chapter-aligned, field-comp
 
 ### 步骤 7：落盘与自检
 - 先写 early `result.json`（可 `status=partial`），再改进后覆盖。
+- 先按 `output_contract` 逐字段写出主结果（字段名原样），再把完整结构放进 `note`；两者内容必须一致，不得互相矛盾。
 - 原子写：先写临时文件再重命名，避免半截 JSON。
 - 运行 `python scripts/validate_result.py --result /app/output/result.json --case /input/case.json --pages <pages.jsonl> --structure <structure.json>`。
 - 修复校验器报告的结构问题；语义正确性仍需人工/模型复核，不得因 `valid=true` 宣称内容正确。
-- 同时产出人类可读笔记（`assets/note-template.md` 渲染），便于复核。
+- 同时产出人类可读笔记：`python scripts/render_note.py --result /app/output/result.json --out /app/output/note.md`（模板约定见 `assets/note-template.md`）。
 
 ## 2. 绝对禁令
 - 不重命名 / 不省略 `output_contract` 字段。
