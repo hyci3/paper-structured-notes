@@ -440,6 +440,22 @@ def main():
             "have": ["5 Limitations", "6 Broader Impacts", "6.2.1 Gender", "8 Conclusion"],
             "not": [" . . . ", "Books1", "sacks and five fumble"],
         },
+        "heldout_review": {
+            "min": 7,
+            "have": ["Abstract", "1. Introduction", "6. Conclusions", "References"],
+            "order": [("1.", "2."), ("5.", "6.")],
+        },
+        "heldout_clinical": {
+            "min": 5,
+            "have": ["Introduction", "Patients and methods", "Results",
+                     "Discussion", "Conclusion"],
+            "not": ["Purpose.", "The aim of the study"],
+        },
+        "heldout_extra": {
+            "min": 5,
+            "have": ["Abstract", "I Introduction", "V Conclusions"],
+            "not": ["Purpose", "Structured abstract"],
+        },
     }
     for name, spec in corpus.items():
         path = os.path.join(ROOT, "tests", "fixtures", f"{name}.pdf")

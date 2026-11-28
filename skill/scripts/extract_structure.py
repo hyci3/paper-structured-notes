@@ -23,11 +23,13 @@ NUM_TOKEN = re.compile(r"^[-+]?(?:\d[\d,]*)(?:\.\d+)?(?:[eE][-+]?\d+)?%?$")
 NUM_HEAD = re.compile(r"^(\d+(?:\.\d+)*)\.\s+(\S.*)$")
 NUM_HIER = re.compile(r"^(\d+(?:\.\d+)+)\s+(\S.*)$")
 NUM_SPACE = re.compile(r"^(\d+)\s+([A-Z][^\n]*)$")
+ROMAN_HEAD = re.compile(r"^([IVXLC]{1,6})\.?\s+(\S.*)$")
+RUNIN = re.compile(r"^([A-Z][A-Za-z /&-]{2,42}?)\.\s+(\S.*)$")
 CANON = re.compile(
     r"^(abstract|references|acknowledge?ments|appendix(?:\s+[A-Z0-9]+)?)\s*$", re.I)
 CN_HEAD = re.compile(r"^([一二三四五六七八九十]+)[、.]\s*(\S.*)$")
 CN_SUB = re.compile(r"^[（(]([一二三四五六七八九十]+)[）)]\s*(\S.*)$")
-CAPTION = re.compile(r"^(figure|fig\.?|table|图|表)\s*\d+", re.I)
+CAPTION = re.compile(r"^(figure|fig\.?|table|tab\.?|tbl\.?|图|表)\s*[\dIVX]", re.I)
 
 HEADING_WORDS = {
     "introduction", "background", "related work", "related works", "method",
@@ -36,6 +38,11 @@ HEADING_WORDS = {
     "discussion", "conclusion", "conclusions", "limitations", "future work",
     "references", "appendix", "acknowledgments", "acknowledgements",
     "supplementary", "data availability", "ethics statement",
+    # run-in heading phrases found in clinical/biomedical papers
+    "patients and methods", "subjects and methods", "methods and materials",
+    "participants", "measures", "procedure", "study design",
+    "statistical analysis", "data analysis", "outcome measures",
+    "aim", "objective", "objectives", "purpose",
     # Chinese headings (exact whole-line match)
     "摘要", "引言", "绪论", "背景", "相关工作", "研究方法", "方法", "材料与方法",
     "实验", "实验设置", "结果", "结果与分析", "讨论", "结论", "局限", "局限性",
@@ -327,6 +334,26 @@ def title_starts_upper(title: str) -> bool:
     return False
 
 
+def looks_like_prose(title: str) -> bool:
+    """A sentence continuation inside a candidate title ('2. Models. We then ...')."""
+    return re.search(r"\.\s+[a-z]", title) is not None
+
+
+ROMAN_VALUES = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
+
+
+def roman_value(s: str) -> int:
+    total = 0
+    prev = 0
+    for ch in reversed(s.upper()):
+        v = ROMAN_VALUES.get(ch)
+        if v is None:
+            return 0
+        total += -v if v < prev else v
+        prev = max(prev, v)
+    return total
+
+
 def is_heading(line: dict, body: float, prev: dict | None, nxt: dict | None,
                margins: list | None = None, width: float = 0.0) -> bool:
     """Heading if numbering/canonical/vocabulary evidence holds; size alone is not enough."""
@@ -357,8 +384,10 @@ def is_heading(line: dict, body: float, prev: dict | None, nxt: dict | None,
         num, title = m.group(1), m.group(2).strip()
         if (valid_section_number(num) and int(num.split(".")[0]) <= 60
                 and len(title.split()) <= 14 and near and title_starts_upper(title)
+                and not looks_like_prose(title)
                 and re.search(r"[A-Za-z]{2,}|[\u4e00-\u9fff]", title)):
-            if "." in num or title.lower() in HEADING_WORDS or line["size"] >= body + 1.0:
+            if "." in num or title.lower() in HEADING_WORDS or line["size"] >= body + 1.0 \
+                    or line["bold"]:
                 return True
     mh = NUM_HIER.match(text)
     if mh:
@@ -373,7 +402,16 @@ def is_heading(line: dict, body: float, prev: dict | None, nxt: dict | None,
         num, title = m2.group(1), m2.group(2).strip()
         if (valid_section_number(num) and int(num) <= 60 and len(text) <= 80
                 and len(title.split()) <= 14 and near and title_starts_upper(title)
-                and line["size"] >= body + 1.5):
+                and not looks_like_prose(title)
+                and (line["size"] >= body + 1.5 or line["bold"])):
+            return True
+    mr = ROMAN_HEAD.match(text)
+    if mr:
+        num, title = mr.group(1), mr.group(2).strip()
+        val = roman_value(num)
+        if (1 <= val <= 60 and len(title) >= 3 and len(title.split()) <= 14 and near
+                and title_starts_upper(title) and not looks_like_prose(title)
+                and (line["size"] >= body + 1.0 or line["bold"])):
             return True
     if CN_HEAD.match(text) and len(text) <= 120:
         return True
@@ -432,12 +470,29 @@ def detect_sections_font(pages: list, warnings: list) -> tuple:
                 continue
             merged.append(ln)
             i += 1
-        lines = merged
+        # split bold run-in headings that start a paragraph:
+        # "Patients and methods. The study involved 173 patients ..."
+        split = []
+        for ln in merged:
+            m = RUNIN.match(ln["text"].strip())
+            if (m and ln["bold"] and len(m.group(2)) >= 30
+                    and m.group(1).strip().lower() in HEADING_WORDS):
+                split.append({**ln, "text": m.group(1).strip(), "numeric": 0, "runin": True})
+                split.append({**ln, "text": m.group(2), "top": ln["top"] + 0.1, "bold": False})
+                continue
+            split.append(ln)
+        lines = split
+        # repair small-caps artifacts before heading tests: "V ERY D EEP" -> "VERY DEEP"
+        lines = [{**ln, "text": repair_smallcaps(ln["text"])} for ln in lines]
         margins = page_margins(lines, pbody, p.get("width") or 0.0)
         for i, line in enumerate(lines):
             prev = lines[i - 1] if i > 0 else None
             nxt = lines[i + 1] if i + 1 < len(lines) else None
             if is_heading(line, pbody, prev, nxt, margins, p.get("width") or 0.0):
+                # structured-abstract labels ("Purpose.", "Methods.") are not sections
+                if line.get("runin") and sections and \
+                        sections[-1]["title"].strip().lower() in ("abstract", "summary", "摘要"):
+                    continue
                 title = repair_smallcaps(line["text"].strip())
                 sections.append({
                     "order": len(sections) + 1,
