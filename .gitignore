@@ -9,3 +9,4 @@ tests/fixtures/*.pdf
 tests/fixtures/*.txt
 tests/fixtures/*.xml
 playground-arm.zip
+.parser/
