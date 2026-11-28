@@ -18,9 +18,18 @@
 
 ## 3. 待执行能力探测
 
-- 真实 arXiv PDF 的 pdftotext 逐页提取（验证页分隔符、双栏、中英文）——G3/S4 前完成。
 - 交付运行时能力以 environment/resources.yaml 为准，运行时再核验；Skill 需防御式降级（见 pdf-parsing.md）。
 - playground CLI 可用性：G10 前探测 trace validate / dry-run。
+
+## 2.1 真实 PDF 探测结果（已执行）
+
+- 样本：arXiv:2203.15556（Chinchilla），6,004,349 字节，36 页，A4，未加密，`%PDF-1.5`。
+- `pdftotext -layout -enc UTF-8`：156,367 字符，36 个换页符，与 `pdfinfo` 页数一致。
+- `pdftohtml -xml -i -q`：每页含字号/坐标；`fontspec` 按页增量声明、字体 id 全局共享（脚本按文档累积字体表）。
+- 章节识别：字体模式与文本模式均得到相同的 21 个真实章节（1–6、References、Appendix，含 4.2.1–4.2.7）；零误报（图轴标签、脚注、表格行、交叉引用均被排除）。
+- 双栏：合成双栏 PDF（每页 50 个文本元素）先左栏后右栏，无行内混排。
+- 无文本层：合成空白页触发 "no text layer" 告警。
+- 网络：开发沙箱 shell 的 schannel 无凭据（curl 35）；Python urllib 可用，分块流式下载成功（整块 read 会卡住）。
 
 ## 4. 真实材料清单
 

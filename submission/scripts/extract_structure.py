@@ -1,0 +1,454 @@
+#!/usr/bin/env python3
+"""Deterministic PDF structure extraction for weekly-skill.
+
+Outputs (next to --out prefix):
+  <out>.structure.json : page_count, mode, body_size, sections[], warnings[]
+  <out>.pages.jsonl    : one JSON object per page: {"page": N, "text": "..."}
+
+Tool priority: pdftohtml -xml (font-aware) -> pdftotext -layout (text heuristic).
+Stdlib only. Exit codes: 0 ok, 2 usage error, 3 no parser available, 4 parse failure.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+
+NUM_TOKEN = re.compile(r"^[-+]?(?:\d[\d,]*)(?:\.\d+)?(?:[eE][-+]?\d+)?%?$")
+NUM_HEAD = re.compile(r"^(\d+(?:\.\d+)*)\.\s+(\S.*)$")
+NUM_SPACE = re.compile(r"^(\d+)\s+([A-Z][^\n]*)$")
+CANON = re.compile(
+    r"^(abstract|references|acknowledge?ments|appendix(?:\s+[A-Z0-9]+)?)\s*$", re.I)
+CAPTION = re.compile(r"^(figure|fig\.?|table)\s*\d+", re.I)
+
+HEADING_WORDS = {
+    "introduction", "background", "related work", "related works", "method",
+    "methods", "methodology", "materials", "materials and methods", "approach",
+    "experiments", "experimental setup", "evaluation", "results", "analysis",
+    "discussion", "conclusion", "conclusions", "limitations", "future work",
+    "references", "appendix", "acknowledgments", "acknowledgements",
+    "supplementary", "data availability", "ethics statement",
+}
+
+
+def die(msg: str, code: int) -> "None":
+    print(f"ERROR: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def normalize_ws(s: str) -> str:
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def compact_norm(s: str) -> str:
+    """Normalization used for quote verification: drop hyphen line breaks, all whitespace, lowercase."""
+    s = s.replace("-\n", "").replace("-\r\n", "")
+    s = re.sub(r"\s+", "", s)
+    return s.lower()
+
+
+def weighted_median(size_weight: dict) -> float:
+    if not size_weight:
+        return 0.0
+    items = sorted((float(s), float(w)) for s, w in size_weight.items())
+    total = sum(w for _, w in items)
+    acc = 0.0
+    for s, w in items:
+        acc += w
+        if acc >= total / 2.0:
+            return s
+    return items[-1][0]
+
+
+def numeric_token_count(text: str) -> int:
+    toks = re.split(r"[\s|]+", text.strip())
+    n = 0
+    for t in toks:
+        t2 = t.strip("()[],;:.")
+        if t2 and NUM_TOKEN.match(t2):
+            n += 1
+    return n
+
+
+# ---------------------------------------------------------------- font mode
+
+def parse_pdf2xml(xml_path: str) -> list:
+    try:
+        root = ET.parse(xml_path).getroot()
+    except ET.ParseError as exc:
+        die(f"cannot parse pdftohtml XML: {exc}", 4)
+    # font ids are document-global; pdftohtml only emits newly used fontspecs per page
+    global_fonts = {}
+    for fs in root.iter("fontspec"):
+        try:
+            global_fonts[fs.get("id")] = float(fs.get("size", "0"))
+        except (TypeError, ValueError):
+            global_fonts[fs.get("id")] = 0.0
+    pages = []
+    for page in root.findall("page"):
+        elements = []
+        for t in page.findall("text"):
+            txt = "".join(t.itertext())
+            if not txt or not txt.strip():
+                continue
+            try:
+                top = float(t.get("top", "0"))
+                left = float(t.get("left", "0"))
+                width = float(t.get("width", "0"))
+            except (TypeError, ValueError):
+                continue
+            elements.append({
+                "text": txt,
+                "size": global_fonts.get(t.get("font"), 0.0),
+                "bold": t.find("b") is not None,
+                "top": top,
+                "left": left,
+                "width": width,
+            })
+        try:
+            pw = float(page.get("width", "0"))
+        except (TypeError, ValueError):
+            pw = 0.0
+        pages.append({"page": int(page.get("number", len(pages) + 1)),
+                      "width": pw, "elements": elements})
+    return pages
+
+
+def column_split(page: dict) -> int:
+    """Return x split for two-column pages, else 0 (single column)."""
+    els = page["elements"]
+    if len(els) < 40 or page["width"] <= 0:
+        return 0
+    mid = page["width"] * 0.5
+    left = [e for e in els if e["left"] < mid * 0.88]
+    right = [e for e in els if e["left"] > mid * 1.06]
+    near = [e for e in els if mid * 0.88 <= e["left"] <= mid * 1.06]
+    if len(left) < len(els) * 0.25 or len(right) < len(els) * 0.25:
+        return 0
+    if len(near) > len(els) * 0.18:
+        return 0
+    return int(mid)
+
+
+def build_lines(page: dict) -> list:
+    """Cluster text elements into visual lines; column-aware when two-column."""
+    els = sorted(page["elements"], key=lambda e: (e["top"], e["left"]))
+    if not els:
+        return []
+    heights = [e["size"] for e in els if e["size"] > 0]
+    tol = max(3.0, 0.5 * (sum(heights) / len(heights)) if heights else 4.0)
+
+    split = column_split(page)
+    groups = []
+    if split:
+        for band in (0, 1):
+            band_els = [e for e in els if (e["left"] < split) == (band == 0)]
+            groups.extend(band_els)
+    else:
+        groups = els
+
+    lines = []
+    cur = []
+    cur_top = None
+    for e in groups:
+        if cur_top is None or abs(e["top"] - cur_top) <= tol:
+            cur.append(e)
+            cur_top = e["top"] if cur_top is None else (cur_top + e["top"]) / 2.0
+        else:
+            lines.append(cur)
+            cur = [e]
+            cur_top = e["top"]
+    if cur:
+        lines.append(cur)
+
+    out = []
+    for line in lines:
+        line = sorted(line, key=lambda e: e["left"])
+        text = normalize_ws(" ".join(e["text"] for e in line))
+        if not text:
+            continue
+        out.append({
+            "text": text,
+            "size": max(e["size"] for e in line),
+            "bold": any(e["bold"] for e in line),
+            "top": min(e["top"] for e in line),
+            "left": min(e["left"] for e in line),
+            "numeric": numeric_token_count(text),
+        })
+    return out
+
+
+def heading_level(title: str) -> int:
+    m = re.match(r"^(\d+(?:\.\d+)*)", title)
+    if m:
+        return m.group(1).count(".") + 1
+    return 1
+
+
+def page_body_size(page: dict) -> float:
+    sw = {}
+    for e in page["elements"]:
+        ch = len(e["text"].strip())
+        if ch and e["size"] > 0:
+            sw[e["size"]] = sw.get(e["size"], 0) + ch
+    return weighted_median(sw)
+
+
+def is_heading(line: dict, body: float, nxt: dict | None) -> bool:
+    """Heading if numbering/canonical/vocabulary evidence holds; size is a guard, not the sole gate."""
+    text = line["text"].strip()
+    if len(text) > 120:
+        return False
+    if not re.search(r"[A-Za-z\u4e00-\u9fff]", text):
+        return False
+    if line["numeric"] > 2:
+        return False
+    if CAPTION.match(text):
+        return False
+    if text.endswith((".", ",", ";")) and len(text) > 40:
+        return False
+
+    m = NUM_HEAD.match(text)
+    if m:
+        lead = m.group(1)
+        if int(lead.split(".")[0]) <= 60:
+            hierarchical = "." in lead
+            vocab = m.group(2).strip().lower() in HEADING_WORDS
+            if hierarchical or vocab or line["size"] >= body + 1.0:
+                return True
+    m2 = NUM_SPACE.match(text)
+    if m2 and int(m2.group(1).split(".")[0]) <= 60 and len(text) <= 80 \
+            and line["size"] >= body + 1.5:
+        return True
+    if CANON.match(text) and len(text) <= 60:
+        return True
+    low = text.lower()
+    if low in HEADING_WORDS and len(text) <= 60 \
+            and (line["size"] >= body + 1.0 or line["bold"]):
+        return True
+    return False
+
+
+def detect_sections_font(pages: list, warnings: list) -> tuple:
+    size_weight = {}
+    total_chars = 0
+    for p in pages:
+        for e in p["elements"]:
+            ch = len(e["text"].strip())
+            if ch and e["size"] > 0:
+                size_weight[e["size"]] = size_weight.get(e["size"], 0) + ch
+                total_chars += ch
+    body = weighted_median(size_weight)
+    if body <= 0:
+        warnings.append("body font size could not be estimated")
+        body = 10.0
+
+    sections = []
+    for p in pages:
+        lines = build_lines(p)
+        page_chars = sum(len(l["text"]) for l in lines)
+        if page_chars < 50:
+            warnings.append(f"page {p['page']}: little or no text layer (chars={page_chars})")
+        pbody = page_body_size(p) if page_chars >= 200 else body
+        if pbody <= 0:
+            pbody = body
+        for i, line in enumerate(lines):
+            nxt = lines[i + 1] if i + 1 < len(lines) else None
+            if is_heading(line, pbody, nxt):
+                title = line["text"].strip()
+                if sections and sections[-1]["page"] == p["page"] and \
+                        abs(sections[-1]["_top"] - line["top"]) <= 6 and \
+                        not title.rstrip().endswith((".", ":")):
+                    prev = sections[-1]
+                    if prev["level"] == heading_level(title):
+                        prev["title"] = normalize_ws(prev["title"] + " " + title)
+                        continue
+                sections.append({
+                    "order": len(sections) + 1,
+                    "level": heading_level(title),
+                    "title": title,
+                    "page": p["page"],
+                    "_top": line["top"],
+                })
+
+    for i, s in enumerate(sections):
+        s["page_start"] = s["page"]
+        s["page_end"] = sections[i + 1]["page"] if i + 1 < len(sections) else pages[-1]["page"] if pages else s["page"]
+        s.pop("_top", None)
+    return body, sections
+
+
+def page_texts_font(pages: list) -> list:
+    out = []
+    for p in pages:
+        lines = build_lines(p)
+        out.append({"page": p["page"], "text": "\n".join(l["text"] for l in lines)})
+    return out
+
+
+# ---------------------------------------------------------------- text mode
+
+def page_texts_pdftotext(pdf: str, out_path: str) -> list:
+    exe = shutil.which("pdftotext")
+    if not exe:
+        die("pdftotext not found", 3)
+    proc = subprocess.run([exe, "-layout", "-enc", "UTF-8", pdf, out_path],
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        die(f"pdftotext failed: {proc.stderr.strip()}", 4)
+    with open(out_path, "r", encoding="utf-8", errors="replace") as fh:
+        raw = fh.read()
+    chunks = raw.split("\f")
+    if chunks and chunks[-1].strip() == "":
+        chunks = chunks[:-1]
+    return [{"page": i + 1, "text": c} for i, c in enumerate(chunks)]
+
+
+def detect_sections_text(pages: list, warnings: list) -> list:
+    sections = []
+    for p in pages:
+        lines = [ln.rstrip() for ln in p["text"].splitlines()]
+        for i, ln in enumerate(lines):
+            s = ln.strip()
+            if not s or len(s) > 120:
+                continue
+            if numeric_token_count(s) > 2 or CAPTION.match(s):
+                continue
+            if re.search(r"\s{3,}", s) and numeric_token_count(s) > 0:
+                continue
+            if s.endswith((".", ",", ";")) and len(s) > 40:
+                continue
+            if not re.search(r"[A-Za-z\u4e00-\u9fff]", s):
+                continue
+            ok = False
+            m = NUM_HEAD.match(s)
+            if m and int(m.group(1).split(".")[0]) <= 60:
+                ok = True
+            m2 = NUM_SPACE.match(s)
+            if m2 and int(m2.group(1)) <= 60 and len(s) <= 80:
+                ok = True
+            if CANON.match(s) and len(s) <= 60:
+                ok = True
+            if not ok and s.lower() in HEADING_WORDS and len(s) <= 60:
+                nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
+                ok = bool(nxt) and len(nxt) > len(s)
+            if ok:
+                nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
+                if nxt and len(nxt) > len(s) * 4 and not s.endswith(":"):
+                    pass
+                sections.append({"order": len(sections) + 1,
+                                 "level": heading_level(s),
+                                 "title": s, "page": p["page"]})
+    for i, s in enumerate(sections):
+        s["page_start"] = s["page"]
+        s["page_end"] = sections[i + 1]["page"] if i + 1 < len(sections) else pages[-1]["page"] if pages else s["page"]
+    warnings.append("section detection used text heuristics (no font metadata)")
+    return sections
+
+
+# ---------------------------------------------------------------- main
+
+def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--pdf", required=True)
+    ap.add_argument("--out", required=True, help="output prefix")
+    ap.add_argument("--mode", choices=["auto", "font", "text"], default="auto")
+    ap.add_argument("--max-pages", type=int, default=0)
+    args = ap.parse_args()
+
+    if not os.path.isfile(args.pdf):
+        die(f"PDF not found: {args.pdf}", 2)
+
+    warnings = []
+    mode = args.mode
+    have_html = shutil.which("pdftohtml") is not None
+    have_text = shutil.which("pdftotext") is not None
+    if mode == "auto":
+        mode = "font" if have_html else ("text" if have_text else "none")
+    if mode == "font" and not have_html:
+        warnings.append("pdftohtml unavailable; falling back to pdftotext")
+        mode = "text"
+    if mode == "text" and not have_text:
+        die("no PDF parser available (pdftohtml/pdftotext)", 3)
+
+    prefix = os.path.abspath(args.out)
+    os.makedirs(os.path.dirname(prefix) or ".", exist_ok=True)
+
+    pages = []
+    sections = []
+    body = 0.0
+    if mode == "font":
+        xml = prefix + ".pdf2xml.xml"
+        cmd = ["pdftohtml", "-xml", "-i", "-q"]
+        if args.max_pages > 0:
+            cmd += ["-f", "1", "-l", str(args.max_pages)]
+        cmd += [args.pdf, xml]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0 or not os.path.isfile(xml):
+            warnings.append(f"pdftohtml failed ({proc.returncode}); falling back to pdftotext")
+            mode = "text"
+        else:
+            pages = parse_pdf2xml(xml)
+            try:
+                os.remove(xml)
+            except OSError:
+                pass
+        if mode == "font":
+            body, sections = detect_sections_font(pages, warnings)
+            page_texts = page_texts_font(pages)
+    if mode == "text":
+        page_texts = page_texts_pdftotext(args.pdf, prefix + ".rawtext.txt")
+        if args.max_pages > 0:
+            page_texts = page_texts[: args.max_pages]
+        sections = detect_sections_text(page_texts, warnings)
+
+    pages_list = [{"page": p["page"], "text": p["text"]} for p in page_texts]
+    page_count = len(pages_list)
+    if page_count == 0:
+        die("no pages extracted", 4)
+
+    structure = {
+        "pdf": os.path.basename(args.pdf),
+        "mode": mode,
+        "page_count": page_count,
+        "body_size": body,
+        "sections": sections,
+        "warnings": warnings,
+    }
+
+    prefix = os.path.abspath(args.out)
+    tmp_s = prefix + ".structure.json.tmp"
+    with open(tmp_s, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(structure, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    os.replace(tmp_s, prefix + ".structure.json")
+
+    tmp_p = prefix + ".pages.jsonl.tmp"
+    with open(tmp_p, "w", encoding="utf-8", newline="\n") as fh:
+        for p in pages_list:
+            fh.write(json.dumps(p, ensure_ascii=False) + "\n")
+    os.replace(tmp_p, prefix + ".pages.jsonl")
+
+    print(json.dumps({
+        "mode": mode,
+        "page_count": page_count,
+        "body_size": body,
+        "section_count": len(sections),
+        "first_sections": [s["title"] for s in sections[:8]],
+        "warnings": warnings[:6],
+        "structure": prefix + ".structure.json",
+        "pages": prefix + ".pages.jsonl",
+    }, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

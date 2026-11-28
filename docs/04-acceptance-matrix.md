@@ -52,3 +52,21 @@
 
 - 技能状态：Created / Installed / Ready / Needs configuration（按实际证据）。
 - 提交状态：prepared / preflight / submitted / scored（与技能状态分开）。
+
+## 6. 当前证据记录
+
+| 证据层 | 实际执行 | 结果 |
+|---|---|---|
+| 确定性单元/fixture | `python tests/run_tests.py` | 37/37 通过，0 失败，0 跳过 |
+| 合成真值（章节） | 3 页 5 个植入标题，字体/文本两模式 | 全部命中，正文未误判 |
+| 双栏顺序 | 合成 1 页 2 栏各 25 行 | 左栏先于右栏，无行内混排 |
+| 无文本层 | 合成空白页 | 触发 no-text-layer 告警 |
+| 校验器正负例 | 缺字段/错状态/缺 case_id/乱序/越界页/错引文 | 前 5 类 exit 1；错引文 exit 0 + 未核验计数 |
+| 真实论文一致性 | Chinchilla 36 页 | 字体/文本模式章节列表完全相同（21 节） |
+| 随包示例 | `examples/result.example.json` | 20/20 锚点机检通过 |
+| 包约束 | 7 个运行时文件 | 41,869 字节，无符号链接，UTF-8，frontmatter name=weekly-skill |
+| 隔离包 Agent | 未执行 | not_run |
+| 留出真实案例 | 未执行 | not_run |
+| 平台 Harness | 未执行 | not_run |
+
+> 结构校验通过不等于语义正确；上表不含真实论文的语义质量结论。

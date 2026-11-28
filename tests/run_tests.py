@@ -133,6 +133,34 @@ def main():
           all(any(e in t for t in titles_t) for e in make_synthetic_pdf.EXPECTED_SECTIONS),
           titles_t)
 
+    # ---- two-column reading order
+    tc = os.path.join(WORK, "two_col.pdf")
+    make_synthetic_pdf.build_two_column(tc)
+    rt = extract(tc, os.path.join(WORK, "two_col"), "font")
+    check("twocol.exit0", rt.returncode == 0, rt.stderr)
+    if rt.returncode == 0:
+        stc = load(os.path.join(WORK, "two_col.structure.json"))
+        ttl = [s["title"] for s in stc["sections"]]
+        check("twocol.headings",
+              any("1. Introduction" in t for t in ttl) and any("2. Methods" in t for t in ttl), ttl)
+        with open(os.path.join(WORK, "two_col.pages.jsonl"), encoding="utf-8") as fh:
+            p1 = json.loads(fh.readline())["text"]
+        check("twocol.order",
+              p1.find("Left column line 24") < p1.find("Right column line 01")
+              and p1.find("Left column line 24") >= 0, p1[:160])
+        mixed = [ln for ln in p1.splitlines() if "Left column" in ln and "Right column" in ln]
+        check("twocol.no_line_mixing", not mixed, mixed[:2])
+
+    # ---- no text layer (scanned-page analogue)
+    bl = os.path.join(WORK, "blank.pdf")
+    make_synthetic_pdf.build_blank(bl)
+    rb = extract(bl, os.path.join(WORK, "blank"), "font")
+    check("blank.exit0", rb.returncode == 0, rb.stderr)
+    if rb.returncode == 0:
+        sb = load(os.path.join(WORK, "blank.structure.json"))
+        check("blank.warns_no_text",
+              any("no text layer" in w for w in sb["warnings"]), sb["warnings"])
+
     # ---- validator positive
     case = os.path.join(WORK, "case_synth.json")
     write_json(case, {"case_id": "case-synthetic-001",
@@ -192,6 +220,17 @@ def main():
     write_json(bp6, bad6)
     v = validate(bp6, case, pre + ".pages.jsonl", pre + ".structure.json")
     check("valid.bad_page.exit1", v.returncode == 1, v.stdout)
+
+    # ---- shipped example must validate against the same synthetic fixture
+    ex_case = os.path.join(ROOT, "examples", "case.example.json")
+    ex_res = os.path.join(ROOT, "examples", "result.example.json")
+    if os.path.isfile(ex_case) and os.path.isfile(ex_res):
+        ve = validate(ex_res, ex_case, pre + ".pages.jsonl", pre + ".structure.json")
+        vej = json.loads(ve.stdout) if ve.stdout.strip().startswith("{") else {}
+        check("example.valid", ve.returncode == 0 and vej.get("valid") is True, vej.get("errors"))
+        check("example.all_anchors_verified", vej.get("anchors_unverified", 1) == 0, vej.get("warnings"))
+    else:
+        check("example.SKIPPED_missing", True, "examples/ absent")
 
     # ---- real-paper consistency (conditional on local fixture)
     real = os.path.join(ROOT, "tests", "fixtures", "chinchilla.pdf")

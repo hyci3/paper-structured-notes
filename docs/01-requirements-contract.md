@@ -80,14 +80,14 @@
 
 | ID | 需求 | 实现位置 | 定向测试 | 真实/Agent 证据 | 状态 |
 |---|---|---|---|---|---|
-| FR-001 | 读取 case.json/task.md，发现 case_id 与 output_contract 字段，不重命名 | SKILL.md 主流程；scripts/validate_result.py | 合成 fixture case.json | 隔离 Agent 试用 | 未开始 |
-| FR-002 | 解析真实 PDF，保留页码/段落定位 | references/pdf-parsing.md | 真实 arXiv PDF 解析 | 真实论文人工复核 | 未开始 |
-| FR-003 | 识别真实章节结构与顺序，不套通用模板 | SKILL.md + references/note-schema.md | 章节检测 fixture | 真实论文对比目录 | 未开始 |
-| FR-004 | 论文卡片：研究问题/数据/方法条件/主要发现/局限/前提 | references/note-schema.md | schema 字段校验 | 真实论文人工复核 | 未开始 |
-| FR-005 | 章节总结：目的/方法/结果/结论 + 承接关系 | SKILL.md | 结构 fixture | 真实论文人工复核 | 未开始 |
-| FR-006 | 知识点条目：可检索、术语归一、去重消歧 | references/note-schema.md | 去重/消歧 fixture | 真实论文人工复核 | 未开始 |
-| FR-007 | 锚点回链：页码/段落/图表，粒度匹配 | SKILL.md + scripts/validate_result.py | 锚点格式校验 | 真实论文人工抽查 | 未开始 |
-| FR-008 | 未报告/无法判断/冲突分别标注 | references/uncertainty.md | 负例 fixture | 真实论文人工复核 | 未开始 |
-| FR-009 | 结果生命周期：early result、原子写 result.json、case_id+全部字段+状态 | SKILL.md + scripts/validate_result.py | JSON 结构校验 | 隔离 Agent 试用 | 未开始 |
-| FR-010 | 异常与降级：扫描/加密/双栏/超长/非中文 | references/pdf-parsing.md + uncertainty.md | 负例 fixture | 隔离 Agent 异常任务 | 未开始 |
-| FR-011 | 包约束：文件数/大小/UTF-8/LF/无符号链接/name=weekly-skill | 包检查脚本（dev） | 包检查 | 冻结哈希 | 未开始 |
+| FR-001 | 读取 case.json/task.md，发现 case_id 与 output_contract 字段，不重命名 | SKILL.md 主流程；scripts/validate_result.py | 合成 fixture case.json（缺字段/错误状态/缺 case_id 均 exit 1） | 隔离 Agent 试用 | 结构测试通过；Agent 待做 |
+| FR-002 | 解析真实 PDF，保留页码/段落定位 | references/pdf-parsing.md；scripts/extract_structure.py | 真实 36 页 PDF：formfeed=页数，pages.jsonl 连续 | 真实论文人工复核 | 通过（字体/文本模式一致） |
+| FR-003 | 识别真实章节结构与顺序，不套通用模板 | scripts/extract_structure.py | 合成真值 5 节；真实 21 节全中、零误报 | 人工对照论文目录 | 通过 |
+| FR-004 | 论文卡片：研究问题/数据/方法条件/主要发现/局限/前提 | references/note-schema.md | schema 字段校验（缺项警告） | 真实论文人工复核 | schema 就绪；语义复核待做 |
+| FR-005 | 章节总结：目的/方法/结果/结论 + 承接关系 | SKILL.md；note-schema.md | 合成示例 5 节结构 | 真实论文人工复核 | schema 就绪；语义复核待做 |
+| FR-006 | 知识点条目：可检索、术语归一、去重消歧 | references/note-schema.md | 重复 id 警告 | 真实论文人工复核 | schema 就绪；语义复核待做 |
+| FR-007 | 锚点回链：页码/段落/图表，粒度匹配 | SKILL.md；validate_result.py | 示例 20/20 锚点机检；越界页报错 | 真实论文人工抽查 | 通过（结构层） |
+| FR-008 | 未报告/无法判断/冲突分别标注 | references/uncertainty.md | 三分类字段存在性 | 真实论文人工复核 | 规则就绪；负例待做 |
+| FR-009 | 结果生命周期：early result、原子写 result.json、case_id+全部字段+状态 | SKILL.md；validate_result.py | 原子写 + 契约校验正负例 | 隔离 Agent 试用 | 通过（结构层） |
+| FR-010 | 异常与降级：扫描/加密/双栏/超长/非中文 | references/pdf-parsing.md；uncertainty.md | 双栏合成顺序通过；无文本层告警通过 | 真实扫描/加密样本 | 部分（双栏、无文本层已验） |
+| FR-011 | 包约束：文件数/大小/UTF-8/LF/无符号链接/name=weekly-skill | 包检查（tests + build_submission.py） | 7 运行时文件/41.9KB/无符号链接/UTF-8 | 冻结哈希 | 通过 |

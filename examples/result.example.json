@@ -1,0 +1,117 @@
+{
+  "_example": "SYNTHETIC demo output (three-page fixture), not a formal case result and not a real paper.",
+  "case_id": "example-synthetic-001",
+  "summary": "A three-page synthetic paper with five planted headings is parsed into a chapter-aligned note; every key claim is anchored to a page and a verbatim quote that the validator can re-check.",
+  "note": {
+    "paper": {
+      "title": {
+        "value": "Synthetic Test Paper",
+        "anchor": {"page": 1, "section": "Title", "quote": "Synthetic Test Paper"}
+      },
+      "authors": [],
+      "venue_year": "not reported (synthetic fixture)",
+      "identifier": {"type": "none", "value": ""}
+    },
+    "paper_card": {
+      "research_question": {
+        "value": "Whether a structural note can be verified against the page text.",
+        "anchor": {"page": 2, "section": "1. Introduction", "quote": "We ask whether a structural note can be verified against the page text."},
+        "status": "reported"
+      },
+      "data": {
+        "value": "100 synthetic samples split into 80 and 20.",
+        "anchor": {"page": 3, "section": "2.1. Data", "quote": "The dataset contains 100 synthetic samples split into 80 and 20."},
+        "status": "reported"
+      },
+      "method": {
+        "value": "Three pages generated with larger bold headings; parsed with pdftohtml and pdftotext.",
+        "anchor": {"page": 2, "section": "2. Methods", "quote": "We generate three pages with headings in a larger bold font."},
+        "status": "reported"
+      },
+      "conditions": {
+        "value": "Synthetic layout only; no real scientific claim.",
+        "anchor": {"page": 1, "section": "Abstract", "quote": "This synthetic paper exists only for mechanical layout testing."},
+        "status": "reported"
+      },
+      "key_findings": [
+        {
+          "value": "Accuracy improves by 3.5 percent under condition X (synthetic).",
+          "anchor": {"page": 1, "section": "Abstract", "quote": "The key finding is that accuracy improves by 3.5 percent under condition X."}
+        }
+      ],
+      "limitations": [
+        {
+          "value": "Only one synthetic dataset was used.",
+          "anchor": {"page": 1, "section": "Abstract", "quote": "The main limitation is that only one synthetic dataset was used."}
+        }
+      ]
+    },
+    "sections": [
+      {
+        "order": 1, "level": 1, "title": "Abstract", "page_start": 1, "page_end": 1,
+        "purpose": {"value": "State what the fixture is for.", "anchor": {"page": 1, "quote": "This synthetic paper exists only for mechanical layout testing."}},
+        "method": {"value": "not_reported", "status": "not_reported"},
+        "results": {"value": "Accuracy +3.5 percent under condition X (synthetic).", "anchor": {"page": 1, "quote": "The key finding is that accuracy improves by 3.5 percent under condition X."}},
+        "conclusion": {"value": "The fixture supports mechanical verification only.", "anchor": {"page": 1, "quote": "The main limitation is that only one synthetic dataset was used."}},
+        "links_to_prev": ""
+      },
+      {
+        "order": 2, "level": 1, "title": "1. Introduction", "page_start": 2, "page_end": 2,
+        "purpose": {"value": "Ask whether structural notes can be verified.", "anchor": {"page": 2, "quote": "We ask whether a structural note can be verified against the page text."}},
+        "method": {"value": "not_reported", "status": "not_reported"},
+        "results": {"value": "not_reported", "status": "not_reported"},
+        "conclusion": {"value": "not_reported", "status": "not_reported"},
+        "links_to_prev": "Follows the Abstract's statement of purpose."
+      },
+      {
+        "order": 3, "level": 1, "title": "2. Methods", "page_start": 2, "page_end": 2,
+        "purpose": {"value": "Describe fixture construction.", "anchor": {"page": 2, "quote": "We generate three pages with headings in a larger bold font."}},
+        "method": {"value": "pdftohtml and pdftotext cross-checking.", "anchor": {"page": 2, "quote": "Each page is parsed with pdftohtml and pdftotext for cross-checking."}},
+        "results": {"value": "not_reported", "status": "not_reported"},
+        "conclusion": {"value": "not_reported", "status": "not_reported"},
+        "links_to_prev": "Operationalises the question raised in section 1."
+      },
+      {
+        "order": 4, "level": 2, "title": "2.1. Data", "page_start": 3, "page_end": 3,
+        "purpose": {"value": "Describe the synthetic dataset.", "anchor": {"page": 3, "quote": "The dataset contains 100 synthetic samples split into 80 and 20."}},
+        "method": {"value": "not_reported", "status": "not_reported"},
+        "results": {"value": "not_reported", "status": "not_reported"},
+        "conclusion": {"value": "not_reported", "status": "not_reported"},
+        "links_to_prev": "Subsection of 2. Methods."
+      },
+      {
+        "order": 5, "level": 1, "title": "3. Results", "page_start": 3, "page_end": 3,
+        "purpose": {"value": "Report heading-detection and anchor results.", "anchor": {"page": 3, "quote": "Heading detection recovers every planted heading in both modes."}},
+        "method": {"value": "not_reported", "status": "not_reported"},
+        "results": {"value": "All planted headings recovered in both modes.", "anchor": {"page": 3, "quote": "Heading detection recovers every planted heading in both modes."}},
+        "conclusion": {"value": "Quote anchors verify after normalization.", "anchor": {"page": 3, "quote": "Quote anchors are verified against the page text after normalization."}},
+        "links_to_prev": "Evaluates the method of section 2."
+      }
+    ],
+    "knowledge_points": [
+      {"id": "KP-001", "type": "metric", "term": "accuracy gain", "aliases": [], "definition": "3.5 percent under condition X (synthetic).", "anchor": {"page": 1, "quote": "The key finding is that accuracy improves by 3.5 percent under condition X."}, "related": []},
+      {"id": "KP-002", "type": "dataset", "term": "synthetic dataset", "aliases": [], "definition": "100 samples, split 80/20.", "anchor": {"page": 3, "quote": "The dataset contains 100 synthetic samples split into 80 and 20."}, "related": []},
+      {"id": "KP-003", "type": "method", "term": "font-aware heading detection", "aliases": ["heading detection"], "definition": "Recover headings from font size and position, verified in both parsing modes.", "anchor": {"page": 3, "quote": "Heading detection recovers every planted heading in both modes."}, "related": ["KP-001"]}
+    ]
+  },
+  "sources": [
+    {"file": "synthetic.pdf", "pages": 3, "mode": "font", "sha256": "generated-at-run-time"}
+  ],
+  "uncertainty": {
+    "not_reported": [
+      {"field": "authors", "searched": ["p.1 title block"], "note": "The synthetic fixture declares no authors."},
+      {"field": "venue_year", "searched": ["p.1"], "note": "No venue or year is printed."}
+    ],
+    "cannot_determine": [],
+    "conflicts": []
+  },
+  "status": "success",
+  "status_reason": "",
+  "change_log": [
+    {"step": "parse", "action": "extract_structure.py font mode on a 3-page synthetic PDF"},
+    {"step": "sections", "action": "5 planted headings recovered in document order"},
+    {"step": "anchors", "action": "all {page, quote} anchors checked against pages.jsonl"},
+    {"step": "validate", "action": "validate_result.py exit 0"}
+  ],
+  "semantic_validation": "not_performed"
+}
