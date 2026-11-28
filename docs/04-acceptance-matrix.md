@@ -69,6 +69,6 @@
 | 隔离包 Agent（第 2 次） | 修复后，第 1–6 页 | `mode=hybrid` 开箱可用，181/181 锚点，零警告，`out_of_scope` 正确使用 |
 | 随包示例 | `examples/result.example.json` | 20/20 锚点机检通过 |
 | 包约束 | 8 个运行时文件 | 61,930 字节，无符号链接，UTF-8，frontmatter name=weekly-skill |
-| 平台 Harness | 未执行 | not_run（缺 playground CLI 与用户授权） |
+| 平台 Harness / 提交 | 已装 CLI 0.1.58、已登录、题面已下载 | `trace validate` 与 `submit --dry-run` 均在打包前被"缺真实轨迹"拦截（exit 1，未创建 attempt）；安装态包自检通过（181/181 锚点） |
 
 > 结构校验通过不等于语义正确；上表不含真实论文的语义质量结论（两次试用均为 `semantic_validation=not_performed`）。
