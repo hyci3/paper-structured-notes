@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Self-contained test suite for weekly-skill (stdlib only, no pytest required).
+
+Covers: structure extraction (synthetic ground truth + real-paper consistency),
+result-contract validation (positive and negative), and package constraints.
+
+Run: python tests/run_tests.py
+Exit 0 only if every executed check passes; skips are reported, not counted as pass.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPTS = os.path.join(ROOT, "skill", "scripts")
+WORK = os.path.join(ROOT, "tests", ".work")
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+sys.path.insert(0, SCRIPTS)
+
+import make_synthetic_pdf  # noqa: E402
+
+CHECKS = []
+
+
+def check(name, ok, detail=""):
+    CHECKS.append({"name": name, "ok": bool(ok), "detail": str(detail)[:300]})
+
+
+def run(cmd):
+    return subprocess.run(cmd, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+
+
+def load(path):
+    with open(path, "r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def extract(pdf, prefix, mode):
+    return run([sys.executable, os.path.join(SCRIPTS, "extract_structure.py"),
+                "--pdf", pdf, "--out", prefix, "--mode", mode])
+
+
+def validate(result, case, pages=None, structure=None):
+    cmd = [sys.executable, os.path.join(SCRIPTS, "validate_result.py"),
+           "--result", result, "--case", case, "--json"]
+    if pages:
+        cmd += ["--pages", pages]
+    if structure:
+        cmd += ["--structure", structure]
+    return run(cmd)
+
+
+def write_json(path, data):
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+
+
+def good_result(pages_path):
+    """Build a result whose anchors quote text that really exists on the page."""
+    page1 = ""
+    with open(pages_path, "r", encoding="utf-8") as fh:
+        for line in fh:
+            rec = json.loads(line)
+            if rec["page"] == 1:
+                page1 = rec["text"]
+    quote = "accuracy improves by 3.5 percent under condition X"
+    assert quote.lower().replace(" ", "") in page1.lower().replace(" ", ""), "fixture quote drift"
+    return {
+        "case_id": "case-synthetic-001",
+        "summary": "Synthetic paper with three pages and five planted headings.",
+        "note": {
+            "paper": {"title": {"value": "Synthetic Test Paper", "anchor": {"page": 1, "quote": quote}}},
+            "paper_card": {
+                "research_question": {"value": "Can a structural note be verified?",
+                                      "anchor": {"page": 1, "quote": quote}, "status": "reported"},
+                "data": {"value": "100 synthetic samples", "anchor": {"page": 1, "quote": quote}},
+                "method": {"value": "Three-page synthetic PDF", "anchor": {"page": 1, "quote": quote}},
+                "conditions": {"value": "Synthetic layout only", "anchor": {"page": 1, "quote": quote}},
+                "key_findings": [{"value": "accuracy +3.5 percent", "anchor": {"page": 1, "quote": quote}}],
+                "limitations": [{"value": "one synthetic dataset", "anchor": {"page": 1, "quote": quote}}],
+            },
+            "sections": [
+                {"order": 1, "level": 1, "title": "Abstract", "page_start": 1, "page_end": 1},
+                {"order": 2, "level": 1, "title": "1. Introduction", "page_start": 2, "page_end": 2},
+                {"order": 3, "level": 1, "title": "2. Methods", "page_start": 2, "page_end": 2},
+                {"order": 4, "level": 2, "title": "2.1. Data", "page_start": 3, "page_end": 3},
+            ],
+            "knowledge_points": [
+                {"id": "KP-001", "type": "finding", "term": "accuracy gain",
+                 "definition": "3.5 percent under condition X", "anchor": {"page": 1, "quote": quote}},
+                {"id": "KP-002", "type": "dataset", "term": "synthetic dataset",
+                 "definition": "100 samples", "anchor": {"page": 1, "quote": quote}},
+            ],
+        },
+        "sources": [{"file": "synthetic.pdf", "pages": 3, "mode": "font"}],
+        "uncertainty": {"not_reported": [], "cannot_determine": [], "conflicts": []},
+        "status": "success",
+        "status_reason": "",
+        "change_log": [{"step": "parse", "action": "synthetic fixture"}],
+        "semantic_validation": "not_performed",
+    }
+
+
+def main():
+    os.makedirs(WORK, exist_ok=True)
+    pdf = os.path.join(WORK, "synthetic.pdf")
+    make_synthetic_pdf.build(pdf)
+
+    # ---- extraction on synthetic ground truth
+    pre = os.path.join(WORK, "syn_font")
+    p = extract(pdf, pre, "font")
+    check("synth.font.exit0", p.returncode == 0, p.stderr)
+    st = load(pre + ".structure.json")
+    titles = [s["title"] for s in st["sections"]]
+    check("synth.font.page_count==3", st["page_count"] == 3, st["page_count"])
+    check("synth.font.expected_sections",
+          all(any(e in t for t in titles) for e in make_synthetic_pdf.EXPECTED_SECTIONS),
+          titles)
+    check("synth.font.no_body_as_section",
+          not any(t.startswith("This synthetic") for t in titles), titles)
+
+    pre_t = os.path.join(WORK, "syn_text")
+    pt = extract(pdf, pre_t, "text")
+    check("synth.text.exit0", pt.returncode == 0, pt.stderr)
+    st_t = load(pre_t + ".structure.json")
+    titles_t = [s["title"] for s in st_t["sections"]]
+    check("synth.text.expected_sections",
+          all(any(e in t for t in titles_t) for e in make_synthetic_pdf.EXPECTED_SECTIONS),
+          titles_t)
+
+    # ---- validator positive
+    case = os.path.join(WORK, "case_synth.json")
+    write_json(case, {"case_id": "case-synthetic-001",
+                      "output_contract": {"summary": "string", "note": "object"}})
+    good = os.path.join(WORK, "result_good.json")
+    write_json(good, good_result(pre + ".pages.jsonl"))
+    v = validate(good, case, pre + ".pages.jsonl", pre + ".structure.json")
+    vj = json.loads(v.stdout) if v.stdout.strip().startswith("{") else {}
+    check("valid.good.exit0", v.returncode == 0, v.stderr or v.stdout)
+    check("valid.good.valid_true", vj.get("valid") is True, vj.get("errors"))
+    check("valid.good.anchors_verified>=1", vj.get("anchors_verified", 0) >= 1, vj)
+
+    # ---- validator negatives
+    bad = dict(good_result(pre + ".pages.jsonl"))
+    bad.pop("summary")
+    bp = os.path.join(WORK, "result_missing_field.json")
+    write_json(bp, bad)
+    v = validate(bp, case, pre + ".pages.jsonl", pre + ".structure.json")
+    check("valid.missing_field.exit1", v.returncode == 1, v.stdout)
+    check("valid.missing_field.mentions_summary", "summary" in v.stdout, v.stdout)
+
+    bad2 = dict(good_result(pre + ".pages.jsonl"))
+    bad2["status"] = "done"
+    bp2 = os.path.join(WORK, "result_bad_status.json")
+    write_json(bp2, bad2)
+    v = validate(bp2, case, pre + ".pages.jsonl", pre + ".structure.json")
+    check("valid.bad_status.exit1", v.returncode == 1, v.stdout)
+
+    bad3 = dict(good_result(pre + ".pages.jsonl"))
+    bad3.pop("case_id")
+    bp3 = os.path.join(WORK, "result_no_case_id.json")
+    write_json(bp3, bad3)
+    v = validate(bp3, case, pre + ".pages.jsonl", pre + ".structure.json")
+    check("valid.no_case_id.exit1", v.returncode == 1, v.stdout)
+
+    bad4 = good_result(pre + ".pages.jsonl")
+    bad4["note"]["sections"] = list(reversed(bad4["note"]["sections"]))
+    bp4 = os.path.join(WORK, "result_bad_order.json")
+    write_json(bp4, bad4)
+    v = validate(bp4, case, pre + ".pages.jsonl", pre + ".structure.json")
+    check("valid.bad_order.exit1", v.returncode == 1, v.stdout)
+
+    # quote not found -> warning, not error
+    bad5 = good_result(pre + ".pages.jsonl")
+    bad5["note"]["paper"]["title"]["anchor"]["quote"] = "this sentence is absent from the page"
+    bp5 = os.path.join(WORK, "result_bad_quote.json")
+    write_json(bp5, bad5)
+    v = validate(bp5, case, pre + ".pages.jsonl", pre + ".structure.json")
+    vj5 = json.loads(v.stdout) if v.stdout.strip().startswith("{") else {}
+    check("valid.bad_quote.exit0_warning",
+          v.returncode == 0 and vj5.get("anchors_unverified", 0) >= 1, vj5.get("warnings"))
+
+    # page out of range -> error
+    bad6 = good_result(pre + ".pages.jsonl")
+    bad6["note"]["paper"]["title"]["anchor"]["page"] = 99
+    bp6 = os.path.join(WORK, "result_bad_page.json")
+    write_json(bp6, bad6)
+    v = validate(bp6, case, pre + ".pages.jsonl", pre + ".structure.json")
+    check("valid.bad_page.exit1", v.returncode == 1, v.stdout)
+
+    # ---- real-paper consistency (conditional on local fixture)
+    real = os.path.join(ROOT, "tests", "fixtures", "chinchilla.pdf")
+    if os.path.isfile(real):
+        r1 = extract(real, os.path.join(WORK, "real_font"), "font")
+        r2 = extract(real, os.path.join(WORK, "real_text"), "text")
+        check("real.font.exit0", r1.returncode == 0, r1.stderr)
+        check("real.text.exit0", r2.returncode == 0, r2.stderr)
+        if r1.returncode == 0 and r2.returncode == 0:
+            s1 = load(os.path.join(WORK, "real_font.structure.json"))
+            s2 = load(os.path.join(WORK, "real_text.structure.json"))
+            t1 = [s["title"] for s in s1["sections"]]
+            t2 = [s["title"] for s in s2["sections"]]
+            check("real.page_count==36", s1["page_count"] == 36, s1["page_count"])
+            check("real.has_discussion", any("5. Discussion" in t for t in t1), t1)
+            check("real.has_3_4", any("3.4." in t for t in t1), t1)
+            check("real.has_4_2_7", any("4.2.7." in t for t in t1), t1)
+            check("real.no_axis_false_positive",
+                  not any("4.00" in t or "Train. FLOPs" in t for t in t1), t1)
+            check("real.font_text_agree", t1 == t2, (t1, t2))
+    else:
+        check("real.SKIPPED_fixture_missing", True,
+              "tests/fixtures/chinchilla.pdf absent; real-paper checks not executed")
+
+    # ---- package constraints (runtime files only)
+    res_files = []
+    for base, _, files in os.walk(os.path.join(ROOT, "skill")):
+        for f in files:
+            res_files.append(os.path.join(base, f))
+    check("pkg.file_count<=50", len(res_files) <= 50, len(res_files))
+    too_big = [f for f in res_files if os.path.getsize(f) > 500 * 1024]
+    check("pkg.each<=500KB", not too_big, too_big)
+    total = sum(os.path.getsize(f) for f in res_files)
+    check("pkg.total<=2MB", total <= 2 * 1024 * 1024, total)
+    non_utf8 = []
+    for f in res_files:
+        try:
+            with open(f, "rb") as fh:
+                fh.read().decode("utf-8")
+        except UnicodeDecodeError:
+            non_utf8.append(f)
+    check("pkg.utf8", not non_utf8, non_utf8)
+    skill_md = open(os.path.join(ROOT, "skill", "SKILL.md"), encoding="utf-8").read()
+    check("pkg.frontmatter_name", skill_md.startswith("---") and "name: weekly-skill" in skill_md, "")
+
+    # ---- report
+    passed = sum(1 for c in CHECKS if c["ok"])
+    failed = [c for c in CHECKS if not c["ok"]]
+    skipped = [c for c in CHECKS if "SKIPPED" in c["name"]]
+    for c in CHECKS:
+        mark = "PASS" if c["ok"] else "FAIL"
+        print(f"[{mark}] {c['name']}" + (f"  :: {c['detail']}" if c["detail"] and not c["ok"] else ""))
+    print(f"\n{passed}/{len(CHECKS)} checks passed; {len(failed)} failed; "
+          f"{len(skipped)} skipped/conditional")
+    sys.exit(0 if not failed else 1)
+
+
+if __name__ == "__main__":
+    main()

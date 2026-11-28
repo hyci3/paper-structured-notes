@@ -1,0 +1,6 @@
+* text=auto
+skill/** text eol=lf
+tests/*.py text eol=lf
+docs/** text eol=lf
+*.pdf binary
+*.png binary

@@ -1,0 +1,83 @@
+---
+name: weekly-skill
+description: Turn a real research paper (PDF) into a chapter-aligned, field-complete, anchor-verifiable structured note. Use when a task asks to summarize, parse, translate, extract, verify, or structure a scientific paper and supplies a paper file plus task description (for example /input/case.json and task.md). Produces result.json carrying case_id, every original output_contract field, per-claim page+quote anchors, and explicit not-reported / cannot-determine / conflict markers. Do not use when no paper file is supplied, for creative writing, or for questions that can be answered without the source.
+---
+
+# 文献总结与结构化笔记（weekly-skill）
+
+把一篇真实论文变成"对得上、留得住、找得回、用得上"的结构化笔记。核心不是写一段通顺摘要，而是：**结构取自论文自身章节，字段覆盖研究要素，每条关键结论可用页码+原文短引回链，未报告与无法判断如实分开**。
+
+## 0. 运行契约（先读，违反即失败）
+
+1. 先读 `/input/case.json` 与 `task.md`；`case.json` 决定 `case_id`、材料路径、`output_contract` 字段与证据范围。**字段名必须原样保留，不得重命名、合并或省略。**
+2. 结果写 `/app/output/result.json`，必须含 `case_id` 与 `output_contract` 的每个字段。工作文件放 `/app/work`。
+3. 预算：64 次模型请求、900 秒、单响应 16384 token。**先落一版可用结果再改进**，不要攒到最后。
+4. 禁止：编造数值/页码/引文；把未报告写成已报告；把推测写成结论；套用与论文无关的通用摘要模板。
+
+## 1. 主流程
+
+### 步骤 1：读输入，锁定契约
+- 读 `case.json`：取 `case_id`、材料路径、`output_contract`（字段名与类型）、输入约束、评分证据范围。
+- 读 `task.md`：取任务动作（总结/解析/翻译/问答/提取/核验/结构化）、目标语言、粒度要求。
+- 若 `task.md` 与 `case.json` 冲突：以 `task.md` 的**任务动作**与 `case.json` 的**输出字段**为准，并在 `uncertainty.conflicts` 记录冲突。
+
+### 步骤 2：解析材料（真实文件，不靠标签猜测）
+- 首选 `scripts/extract_structure.py`：调用 pdftohtml 取字号/位置，或 pdftotext 取带页码文本，输出 `structure.json` 与 `pages.jsonl`（逐页文本）。
+- 命令：`python scripts/extract_structure.py --pdf <PDF> --out <OUT_PREFIX>`
+- 无 pdftohtml 时脚本自动降级为 pdftotext；两者都不可用时，用宿主 Agent 自带的 PDF 读取能力，并**降低锚点粒度声明**（如只给章节级）。
+- 扫描件无文本层：先判断（文本层字符数极少/大量空白），按 `references/pdf-parsing.md` 的降级表处理，不得臆造内容。
+
+### 步骤 3：对齐章节结构（对得上）
+- 以脚本输出的 `sections` 为骨架，**逐条核对是否与论文真实标题一致**；脚本给出的是候选，不是真相。
+- 剔除误报（脚注、表格行、图内标签），补漏（多行标题、无编号但字号突出的节）。
+- 章节顺序、层级（1 / 1.1 / 1.1.1）必须与原文一致；不得按 IMRaD 模板重排。
+- 保留章节之间的承接关系（本节依赖/回应哪一节）。
+
+### 步骤 4：抽取内容（留得住）
+按 `references/note-schema.md` 填三类内容：
+- **论文卡片**：研究问题、数据、方法与条件、主要发现、局限与前提条件。
+- **章节摘要**：每节的目的、方法、结果、结论；无对应内容时写 `not_reported`，不要编。
+- **知识点**：概念/变量/方法/结论的可检索条目，术语归一、同义合并、去重。
+
+### 步骤 5：回链锚点（找得回）
+- 每条关键结论附锚点：`{"page": N, "section": "…", "quote": "原文短引（≤15 词，逐字）"}`。
+- `quote` 必须是该页真实出现的连续片段；脚本/校验器会按页核对。宁可锚点粗一点，也不要给假页码。
+- 图表用 `{"figure": "Table 3", "page": N, "quote": "caption 片段"}`。
+- 公式用 `{"equation": "Eq. 2", "page": N, "quote": "…"}`。
+
+### 步骤 6：标注不确定性（诚实边界）
+按 `references/uncertainty.md` 分开记录：
+- `not_reported`：论文确实没写（如有，给出"已检索位置"）。
+- `cannot_determine`：有材料但证据不足以下结论。
+- `conflicts`：材料内部或材料与任务要求冲突。
+
+### 步骤 7：落盘与自检
+- 先写 early `result.json`（可 `status=partial`），再改进后覆盖。
+- 原子写：先写临时文件再重命名，避免半截 JSON。
+- 运行 `python scripts/validate_result.py --result /app/output/result.json --case /input/case.json --pages <pages.jsonl> --structure <structure.json>`。
+- 修复校验器报告的结构问题；语义正确性仍需人工/模型复核，不得因 `valid=true` 宣称内容正确。
+- 同时产出人类可读笔记（`assets/note-template.md` 渲染），便于复核。
+
+## 2. 绝对禁令
+- 不重命名 / 不省略 `output_contract` 字段。
+- 不编造页码、引文、数值、作者、DOI。
+- 不把 `not_reported` 写成具体结论；不把 `cannot_determine` 写成事实。
+- 不在无文本层时假装读到了正文。
+- 不提交预制答案；每个案例必须真实读取其材料。
+
+## 3. 降级与异常
+| 情形 | 处置 |
+|---|---|
+| 无 pdftohtml | pdftotext 文本启发式；`mode=text` |
+| 无 pdftotext 且无 PDF 工具 | 用宿主能力；`mode=agent`，锚点降为章节级 |
+| 扫描件/无文本层 | 尝试视觉或 OCR；不可用标 `blocked`，说明缺哪层证据 |
+| 加密/权限受限 | `failed`，记录错误类型与文件 |
+| 双栏错序 | `pdftotext -layout` 或 `pdftohtml` 位置聚类重排；校验标题顺序 |
+| 超长文 | 分段处理，保留游标；预算耗尽写 `partial` + 续接点 |
+| 非目标语言论文 | 按 `task.md` 指定语言输出；原文引文保持原文 |
+
+## 4. 参考文件路由
+- 字段字典、锚点格式、结果 JSON 形状：`references/note-schema.md`
+- PDF 解析、章节识别、双栏与降级：`references/pdf-parsing.md`
+- 未报告/无法判断/冲突的判定与措辞：`references/uncertainty.md`
+- 人类可读笔记模板：`assets/note-template.md`
