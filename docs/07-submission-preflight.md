@@ -114,9 +114,33 @@ playground submit --challenge-id product-arena-06-6d8cf72b \
 | 额度 | `countsTowardQuota=false` |
 | 查看 | `playground status --attempt-id 119430`；页面 <https://play.bohrium.com/#challenge/product-arena-06-6d8cf72b> |
 
+### 7.1 第二次提交（优化后的包）
+
+`119430` 定分 77.3333 之后，跨领域修复、校验指标与语义纪律进入包，按用户指示重新提交，形成**独立的新记录**（不覆盖 `119430`）：
+
+```bash
+playground submit --challenge-id product-arena-06-6d8cf72b --outputs submission --skill submission \
+  --trace tests/.work/trace/session-current.jsonl \
+  --model "dsflash-high+dspro-high" --harness scimaster
+```
+
+| 项 | 值 |
+|---|---|
+| attempt id | `121355` |
+| 提交时间 | 2026-11-28 19:17 (+08:00) |
+| 状态 | `submitted`；`scoringState.state=queued`，队列位次 3245，`scoreIsFinal=false` |
+| bundle | 5,133,131 B / 59 项，SHA-256 `f29bfc19…f32c4f7` |
+| native trace | 1,187,316 B，SHA-256 `0c198f35…5fd8c0aa`，927 步 |
+| 包内技能 | 1 项，`skills/submission/SKILL.md`（15 文件 / 100,739 B）；`SKILL.md` 的 frontmatter 名仍为 `weekly-skill` |
+| 额度 | `countsTowardQuota=false` |
+| 相对 `119430` 的变化 | 解析器跨领域修复（同字号加粗标题、罗马数字编号、行内粗体标题、small-caps 前置修复）、校验器三项指标、语义纪律六条、QUICKSTART/FAQ、148 项测试 |
+
+**包在同一 attempt 内不可替换**：发现包内技能目录名取自 `--skill` 参数 basename（`submission`）后，尝试用 `--attempt-id 121355 --bundle <修正包>` 重传，服务端返回 `HTTP 409 submission_conflict: This attempt already has a different submission`。题面写明"评测方把 Skill 安装到 `/skills/weekly-skill`"，安装路径由评测方固定、且 frontmatter 名一致，故按原包保留该记录；如需让包内目录名与之一致，只能新建 attempt。
+
 ## 8. 结论
 
 - 第 4 步的两项检查全部通过：轨迹可读（首次 592/592，优化后复验 927/927），打包与校验通过（`status=dry_run`，`warnings: none`，均未创建 attempt）。
 - 交付材料齐备：Skill、说明、示例、GitHub 链接均已就位；包在安装态下可运行，体积与文件数合规，无绝对路径依赖。
-- 已按授权正式提交，attempt `119430` 进入评审队列。评分由人工完成，无自动分数回传。
-- 优化后（解析器跨领域修复、校验指标、语义纪律）两个 dry-run 均通过，包为最新状态；**是否用新包再次提交尚未获得授权**，届时会产生新的 attempt。
+- 已按授权正式提交，attempt `119430` 进入评审队列并定分 77.3333（人工评审）。
+- 优化后（解析器跨领域修复、校验指标、语义纪律）两个 dry-run 均通过；随后按用户指示以新包提交 attempt `121355`，与 `119430` 并存，`countsTowardQuota=false`。
+- 等待评审期间不做重复提交；如需再改，应先有评审反馈或新的可验证证据。

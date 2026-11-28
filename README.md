@@ -20,6 +20,7 @@ Bohrium「Product Arena」赛题 `product-arena-06-6d8cf72b`：创作一个可�
 - 平台提交前验：`trace validate` 通过；`submit --dry-run` 通过（未创建额外 attempt）。见 `docs/07-submission-preflight.md`。
 - GitHub 公开链接：<https://github.com/hyci3/paper-structured-notes>，已写入 `submission/GITHUB_URL.txt`。
 - 正式提交：attempt `119430`（2026-11-28 15:11 +08:00），得分 **77.3333 / 100**（人工评审，已定分）。
+- 第二次提交：attempt `121355`（2026-11-28 19:17 +08:00），包内含跨领域解析修复与语义纪律，状态 `submitted`，排队评审中。
 
 ## 示例输出
 
