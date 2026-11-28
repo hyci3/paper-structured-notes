@@ -66,3 +66,4 @@ pdftotext -layout -enc UTF-8 paper.pdf paper.txt
 - 图表以 caption 定位：`"figure": "Table 3"`，`quote` 取 caption 前若干词。
 - 表格数值不逐格转录（版式易错）；只记录关键数值并给 caption 锚点，必要时注明"表格数值以原文为准"。
 - 公式以编号定位（`Eq. 2`），不得重排公式字符。
+- **上下标会被压平**：pdftotext 常把 `6 × 10^18` 输出成 `6 × 1018`、`10^-3` 输出成 `10−3`。遇到指数/单位/公式数值时，优先与图表 caption 交叉核对；无法确认则标 `cannot_determine`，不得按上下文猜指数。

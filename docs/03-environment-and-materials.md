@@ -35,13 +35,12 @@
 
 | 材料 | 来源 | 标签 | 许可/URL | 用途 | 状态 |
 |---|---|---|---|---|---|
-| arXiv 论文 A | arXiv 公开 | real_public | 待定（下载时记录） | 开发/调参 | 待下载 |
-| arXiv 论文 B | arXiv 公开 | real_public | 待定 | 开发/调参 | 待下载 |
-| arXiv 论文 C | arXiv 公开 | real_public | 待定 | 留出（调参前选定并冻结） | 待下载 |
-| 合成 fixture | 自建 | synthetic | — | 仅机械验证（章节检测/锚点格式/JSON 校验） | 待建 |
+| arXiv:2203.15556（Chinchilla） | arXiv 公开 | real_public | https://arxiv.org/pdf/2203.15556 | 开发/调参 | 已用（36 页） |
+| arXiv:1512.03385（ResNet） | arXiv 公开 | real_public | https://arxiv.org/pdf/1512.03385 | 留出（调参后引入） | 已用（12 页，双栏） |
+| 合成 fixture ×3 | 自建 | synthetic | — | 仅机械验证 | 已建（基础/双栏/空白） |
 | 平台固定案例 ×3 | 平台 | 隐藏 | 运行时提供 | 正式评测 | blocked（运行时可得） |
 | 用户提供材料 | — | real_user_provided | — | — | 无 |
 
 ## 5. 留出案例
 
-留出论文 C 必须在调参前选定并冻结，不参与调参/错误分析；发现阻塞缺陷修复后须重跑受影响留出并声明旧结果失效。
+ResNet 在开发完成后才引入，未参与调参；它暴露了 CVPR 双栏的合并行问题，修复后 13 个章节全部命中、顺序正确、首页阅读顺序正确。若后续再修解析逻辑，须重跑其条件测试。

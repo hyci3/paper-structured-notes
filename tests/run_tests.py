@@ -255,6 +255,20 @@ def main():
     else:
         check("example.SKIPPED_missing", True, "examples/ absent")
 
+    # ---- renderer smoke test
+    if os.path.isfile(ex_res):
+        rn = os.path.join(WORK, "note_example.md")
+        r = run([sys.executable, os.path.join(SCRIPTS, "render_note.py"),
+                 "--result", ex_res, "--out", rn])
+        check("render.exit0", r.returncode == 0, r.stderr)
+        if r.returncode == 0:
+            txt = open(rn, encoding="utf-8").read()
+            check("render.has_core_sections",
+                  all(h in txt for h in ("## 论文卡片", "## 章节笔记", "## 不确定性", "## 运行状态")),
+                  txt[:120])
+            check("render.title", "Synthetic Test Paper" in txt, "")
+            check("render.uncertainty_readable", "已检索" in txt, "")
+
     # ---- real-paper consistency (conditional on local fixture)
     real = os.path.join(ROOT, "tests", "fixtures", "chinchilla.pdf")
     if os.path.isfile(real):
@@ -283,6 +297,36 @@ def main():
     else:
         check("real.SKIPPED_fixture_missing", True,
               "tests/fixtures/chinchilla.pdf absent; real-paper checks not executed")
+
+    # ---- held-out real paper: two-column CVPR format (not used for tuning)
+    resnet = os.path.join(ROOT, "tests", "fixtures", "resnet.pdf")
+    if os.path.isfile(resnet):
+        rr = extract(resnet, os.path.join(WORK, "heldout_resnet"), "font")
+        check("heldout.resnet.exit0", rr.returncode == 0, rr.stderr)
+        if rr.returncode == 0:
+            sr = load(os.path.join(WORK, "heldout_resnet.structure.json"))
+            tr = [s["title"] for s in sr["sections"]]
+            check("heldout.resnet.count>=12", len(tr) >= 12, len(tr))
+            for want in ("Abstract", "1. Introduction", "2. Related Work",
+                         "3. Deep Residual Learning", "3.1. Residual Learning",
+                         "3.2. Identity Mapping by Shortcuts",
+                         "3.3. Network Architectures", "3.4. Implementation",
+                         "4. Experiments", "4.1. ImageNet Classification",
+                         "4.2. CIFAR-10 and Analysis", "4.3. Object Detection",
+                         "References"):
+                check(f"heldout.resnet.has[{want[:26]}]", any(want in t for t in tr), tr)
+            idx = {k: next((i for i, t in enumerate(tr) if k in t), -1)
+                   for k in ("3.2.", "3.3.")}
+            check("heldout.resnet.order_3_2_before_3_3",
+                  0 <= idx["3.2."] < idx["3.3."], idx)
+            with open(os.path.join(WORK, "heldout_resnet.pages.jsonl"), encoding="utf-8") as fh:
+                rp1 = json.loads(fh.readline())["text"]
+            a = rp1.find("Deeper neural networks are more difficult to train")
+            b = rp1.find("Driven by the significance of depth")
+            check("heldout.resnet.p1_abstract_intact", a >= 0, rp1[:140])
+            check("heldout.resnet.p1_reading_order", a >= 0 and b >= 0 and a < b, (a, b))
+    else:
+        check("heldout.resnet.SKIPPED_fixture_missing", True, "resnet.pdf absent")
 
     # ---- package constraints (runtime files only)
     res_files = []

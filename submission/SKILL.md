@@ -26,6 +26,7 @@ description: Turn a real research paper (PDF) into a chapter-aligned, field-comp
 ### 步骤 2：解析材料（真实文件，不靠标签猜测）
 - 首选 `scripts/extract_structure.py`：调用 pdftohtml 取字号/位置，或 pdftotext 取带页码文本，输出 `structure.json` 与 `pages.jsonl`（逐页文本）。
 - 命令：`python scripts/extract_structure.py --pdf <PDF> --out <OUT_PREFIX>`
+- 产物固定为 `<OUT_PREFIX>.structure.json` 与 `<OUT_PREFIX>.pages.jsonl`（例：`--out /app/work/paper` → `paper.structure.json`、`paper.pages.jsonl`）；校验时把这两个路径分别传给 `--structure` 与 `--pages`，不要改名。
 - 默认 `mode=hybrid`：**章节结构来自 pdftohtml 字号，页文本来自 pdftotext**（pdftotext 的阅读顺序更稳，避免标题页/作者块被误判为双栏）。`structure_mode` 与 `text_mode` 会分别记录；仅当 pdftotext 不可用时退回字体模式的页文本。
 - 无 pdftohtml 时脚本自动降级为 pdftotext 纯文本；两者都不可用时，用宿主 Agent 自带的 PDF 读取能力，并**降低锚点粒度声明**（如只给章节级）。
 - 扫描件无文本层：先判断（文本层字符数极少/大量空白），按 `references/pdf-parsing.md` 的降级表处理，不得臆造内容。
@@ -56,6 +57,7 @@ description: Turn a real research paper (PDF) into a chapter-aligned, field-comp
 
 ### 步骤 7：落盘与自检
 - 先写 early `result.json`（可 `status=partial`），再改进后覆盖。
+- `status` 判定：若 `task.md` 明确限定处理范围且该范围已全部完成，写 `success`，其余部分放进 `uncertainty.out_of_scope`；只有**限定范围内仍有缺口**时才写 `partial`。
 - 先按 `output_contract` 逐字段写出主结果（字段名原样），再把完整结构放进 `note`；两者内容必须一致，不得互相矛盾。
 - 原子写：先写临时文件再重命名，避免半截 JSON。
 - 运行 `python scripts/validate_result.py --result /app/output/result.json --case /input/case.json --pages <pages.jsonl> --structure <structure.json>`。

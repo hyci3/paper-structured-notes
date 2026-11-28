@@ -125,71 +125,141 @@ def parse_pdf2xml(xml_path: str) -> list:
     return pages
 
 
-def column_split(page: dict) -> int:
-    """Return x split for two-column pages, else 0 (single column)."""
-    els = page["elements"]
-    if len(els) < 40 or page["width"] <= 0:
-        return 0
-    mid = page["width"] * 0.5
-    # full-width elements (title/abstract blocks) indicate a single-column region
-    full = [e for e in els if e["left"] < mid * 0.90 and (e["left"] + e["width"]) > mid * 1.10]
-    if len(full) > len(els) * 0.12:
-        return 0
-    left = [e for e in els if e["left"] < mid * 0.88]
-    right = [e for e in els if e["left"] > mid * 1.06]
-    near = [e for e in els if mid * 0.88 <= e["left"] <= mid * 1.06]
-    if len(left) < len(els) * 0.25 or len(right) < len(els) * 0.25:
-        return 0
-    if len(near) > len(els) * 0.18:
-        return 0
-    return int(mid)
+def page_is_multicolumn(page: dict) -> bool:
+    """Two-column text layout: body-sized long lines start at two consistent margins,
+    the second near the page middle. Scattered figure labels do not form such a cluster."""
+    lines = build_lines(page)
+    width = page.get("width") or 0.0
+    if not lines or width <= 0:
+        return False
+    sizes = sorted(l["size"] for l in lines if l["size"] > 0)
+    if not sizes:
+        return False
+    med = sizes[len(sizes) // 2]
+    lefts = sorted(
+        l["left"] for l in lines
+        if len(l["text"]) >= 30 and l["size"] <= med * 1.25
+        and numeric_token_count(l["text"]) <= 1
+        and len(re.findall(r"[A-Za-z]{2,}", l["text"])) >= 3
+    )
+    if len(lefts) < 12:
+        return False
+    clusters = []
+    for x in lefts:
+        if clusters and x - clusters[-1][-1] <= 8.0:
+            clusters[-1].append(x)
+        else:
+            clusters.append([x])
+    clusters.sort(key=len, reverse=True)
+    if len(clusters) < 2:
+        return False
+    c1, c2 = clusters[0], clusters[1]
+    x2 = sum(c2) / len(c2)
+    return 0.40 * width <= x2 <= 0.70 * width and len(c2) >= max(4, int(len(c1) * 0.25))
 
 
-def build_lines(page: dict) -> list:
-    """Cluster text elements into visual lines; column-aware when two-column."""
+def ordered_lines(page: dict) -> list:
+    """Lines in reading order: column-major on two-column pages, top-down otherwise."""
+    lines = build_lines(page)
+    width = page.get("width") or 0.0
+    if width and page_is_multicolumn(page):
+        mid = width * 0.5
+        lines.sort(key=lambda l: (0 if l["left"] < mid * 0.95 else 1, l["top"], l["left"]))
+    else:
+        lines.sort(key=lambda l: (l["top"], l["left"]))
+    return lines
+
+
+def build_lines(page: dict, stats: dict | None = None) -> list:
+    """Cluster elements into visual lines, splitting y-bands at large horizontal gaps.
+
+    The gap threshold adapts to the page's own gap distribution (multiples of the
+    median), so justified single-column text is not split while a column gutter is.
+    Multi-column pages are then ordered column-major (left column first), which is
+    the correct reading order for section sequences.
+    """
     els = sorted(page["elements"], key=lambda e: (e["top"], e["left"]))
     if not els:
         return []
     heights = [e["size"] for e in els if e["size"] > 0]
     tol = max(3.0, 0.5 * (sum(heights) / len(heights)) if heights else 4.0)
+    width = page.get("width") or 0.0
 
-    split = column_split(page)
-    groups = []
-    if split:
-        for band in (0, 1):
-            band_els = [e for e in els if (e["left"] < split) == (band == 0)]
-            groups.extend(band_els)
-    else:
-        groups = els
-
-    lines = []
-    cur = []
-    cur_top = None
-    for e in groups:
+    bands = []
+    cur, cur_top = [], None
+    for e in els:
         if cur_top is None or abs(e["top"] - cur_top) <= tol:
             cur.append(e)
             cur_top = e["top"] if cur_top is None else (cur_top + e["top"]) / 2.0
         else:
-            lines.append(cur)
+            bands.append(cur)
             cur = [e]
             cur_top = e["top"]
     if cur:
-        lines.append(cur)
+        bands.append(cur)
 
+    gaps = []
+    for band in bands:
+        band = sorted(band, key=lambda e: e["left"])
+        right = band[0]["left"] + band[0]["width"]
+        for e in band[1:]:
+            g = e["left"] - right
+            if g > 0:
+                gaps.append(g)
+            right = max(right, e["left"] + e["width"])
+    gaps.sort()
+    median_gap = gaps[len(gaps) // 2] if gaps else 0.0
+    gap_thresh = max(9.0, median_gap * 2.5, width * 0.012) if width else max(9.0, median_gap * 2.5)
+
+    runs, split_bands = [], 0
+    split_xs = []
+    mid = width * 0.5 if width else 0.0
+    for band in bands:
+        band = sorted(band, key=lambda e: e["left"])
+        run, run_right = [band[0]], band[0]["left"] + band[0]["width"]
+        split_here = False
+        for e in band[1:]:
+            gap = e["left"] - run_right
+            # split on a large gap, or whenever the run jumps from the left half
+            # to the right half (column transition, even across a narrow gutter)
+            crosses_mid = bool(width) and run_right < mid and e["left"] >= mid
+            if gap > gap_thresh or crosses_mid:
+                runs.append(run)
+                run = [e]
+                split_here = True
+                split_xs.append(e["left"])
+            else:
+                run.append(e)
+            run_right = max(run_right, e["left"] + e["width"])
+        runs.append(run)
+        if split_here:
+            split_bands += 1
+
+    is_multi = bool(width) and sum(
+        1 for x in split_xs if abs(x - mid) < width * 0.18) >= 3
+
+    if stats is not None:
+        stats["split_bands"] = split_bands
+        stats["is_multi"] = is_multi
+        stats["gap_threshold"] = gap_thresh
+        stats["median_gap"] = median_gap
     out = []
-    for line in lines:
-        line = sorted(line, key=lambda e: e["left"])
-        text = normalize_ws(" ".join(e["text"] for e in line))
+    for run in runs:
+        run = sorted(run, key=lambda e: e["left"])
+        text = normalize_ws(" ".join(e["text"] for e in run))
         if not text:
             continue
         out.append({
             "text": text,
-            "size": max(e["size"] for e in line),
-            "bold": any(e["bold"] for e in line),
-            "top": min(e["top"] for e in line),
-            "left": min(e["left"] for e in line),
+            "size": max(e["size"] for e in run),
+            "bold": any(e["bold"] for e in run),
+            "top": min(e["top"] for e in run),
+            "left": min(e["left"] for e in run),
+            "right": max(e["left"] + e["width"] for e in run),
             "numeric": numeric_token_count(text),
         })
+
+    out.sort(key=lambda l: (l["top"], l["left"]))
     return out
 
 
@@ -266,7 +336,7 @@ def detect_sections_font(pages: list, warnings: list) -> tuple:
 
     sections = []
     for p in pages:
-        lines = build_lines(p)
+        lines = ordered_lines(p)
         page_chars = sum(len(l["text"]) for l in lines)
         if page_chars < 50:
             warnings.append(f"page {p['page']}: little or no text layer (chars={page_chars})")
@@ -277,13 +347,6 @@ def detect_sections_font(pages: list, warnings: list) -> tuple:
             nxt = lines[i + 1] if i + 1 < len(lines) else None
             if is_heading(line, pbody, nxt):
                 title = line["text"].strip()
-                if sections and sections[-1]["page"] == p["page"] and \
-                        abs(sections[-1]["_top"] - line["top"]) <= 6 and \
-                        not title.rstrip().endswith((".", ":")):
-                    prev = sections[-1]
-                    if prev["level"] == heading_level(title):
-                        prev["title"] = normalize_ws(prev["title"] + " " + title)
-                        continue
                 sections.append({
                     "order": len(sections) + 1,
                     "level": heading_level(title),
@@ -300,7 +363,7 @@ def detect_sections_font(pages: list, warnings: list) -> tuple:
 
 
 def page_text_of(page: dict) -> str:
-    return "\n".join(l["text"] for l in build_lines(page))
+    return "\n".join(l["text"] for l in ordered_lines(page))
 
 
 def page_texts_font(pages: list) -> list:
@@ -308,19 +371,19 @@ def page_texts_font(pages: list) -> list:
 
 
 def merge_page_texts(font_pages: list, text_pages: list, warnings: list) -> list:
-    """Per page: column-aware font text for two-column pages, pdftotext text otherwise."""
+    """Per page: column-aware font text for multi-column pages, pdftotext text otherwise."""
     fmap = {p["page"]: p for p in font_pages}
     out = []
-    two_col = 0
+    multi = 0
     for tp in text_pages:
         fp = fmap.get(tp["page"])
-        if fp is not None and column_split(fp):
+        if fp is not None and page_is_multicolumn(fp):
             out.append({"page": tp["page"], "text": page_text_of(fp)})
-            two_col += 1
+            multi += 1
         else:
             out.append(tp)
-    if two_col:
-        warnings.append(f"{two_col} two-column page(s): page text taken from column-aware font mode")
+    if multi:
+        warnings.append(f"{multi} multi-column page(s): page text taken from column-aware font mode")
     return out
 
 
