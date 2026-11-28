@@ -61,8 +61,21 @@ description: Turn a real research paper (PDF) into a chapter-aligned, field-comp
 - 先按 `output_contract` 逐字段写出主结果（字段名原样），再把完整结构放进 `note`；两者内容必须一致，不得互相矛盾。
 - 原子写：先写临时文件再重命名，避免半截 JSON。
 - 运行 `python scripts/validate_result.py --result /app/output/result.json --case /input/case.json --pages <pages.jsonl> --structure <structure.json>`。
+- 读它的三个量化指标：分节锚点覆盖率、数值论断锚点率、知识点重复数。覆盖率低于 60% 或数值锚点率低于 80% 时，补齐锚点再提交。
+- 校验收到的 `loose` 计数表示"引文只有剥离数学/符号字形后才能匹配"（公式中的 `0.50` 可能被渲染成 `0𝑌50`）。这类锚点应改为引用公式**周围的散文**，而不是公式本身。
 - 修复校验器报告的结构问题；语义正确性仍需人工/模型复核，不得因 `valid=true` 宣称内容正确。
 - 同时产出人类可读笔记：`python scripts/render_note.py --result /app/output/result.json --out /app/output/note.md`（模板约定见 `assets/note-template.md`）。
+
+## 1.5 语义纪律（独立复核发现的错误类型，逐条对应）
+
+对一个真实笔记做的独立语义核对（50 条断言）没有发现编造，但 9 条存在轻微偏差，全部属于"在证据边缘补写"。写作时按下列六条自查：
+
+1. **限定语不可截断**。原文写 "for fine-tuning and inference"、"approximately match" 时，引文与结论都要带上限定语。截断后若语义反转（如把"微调推理更省算力"读成"训练更省算力"），属于事实错误。
+2. **不添加原文未明示的关系**。"three different approaches" 不等于"三种独立方法"；若方法之间存在依赖（后一方法使用前一方法的输出），必须写明依赖。
+3. **数值只在证据范围内给**。同一字段标注 `not_reported` 后，不得在其他字段给出该量的具体值；跨字段一致性由你自己检查，校验器不查语义。
+4. **区分"本文训练/实测"与"作者外推/引用他人"**。把作者实际训练的模型说成"外推"、把他人结果说成本文结果，都属于归属错误。
+5. **章节与图表按印刷位置归属**。表注、图注不算正文章节；某表由 §1 引用、印刷在 §2 标题之前时，归属按引用位置并注明。
+6. **机制描述保留因果两端**。"高估中间损失 → 低估少数据训练的收益 → 结论偏向增大模型" 不能压缩成"低估了多训练数据的收益"。
 
 ## 2. 绝对禁令
 - 不重命名 / 不省略 `output_contract` 字段。
@@ -76,8 +89,8 @@ description: Turn a real research paper (PDF) into a chapter-aligned, field-comp
 |---|---|
 | 无 pdftohtml | pdftotext 文本启发式；`mode=text` |
 | 无 pdftotext 且无 PDF 工具 | 用宿主能力；`mode=agent`，锚点降为章节级 |
-| 扫描件/无文本层 | 尝试视觉或 OCR；不可用标 `blocked`，说明缺哪层证据 |
-| 加密/权限受限 | `failed`，记录错误类型与文件 |
+| 扫描件/无文本层 | 脚本退出码 0 但告警 `little or no text layer`；尝试视觉或 OCR，文本依赖项标 `cannot_determine`；不可用时 `blocked`，说明缺哪层证据 |
+| 加密/权限受限 | 脚本退出码 5 并报 `password-protected`；解密或用视觉读取，仍不可读则 `blocked` + 原因，不得臆造正文 |
 | 双栏错序 | `pdftotext -layout` 或 `pdftohtml` 位置聚类重排；校验标题顺序 |
 | 超长文 | 分段处理，保留游标；预算耗尽写 `partial` + 续接点 |
 | 非目标语言论文 | 按 `task.md` 指定语言输出；原文引文保持原文 |

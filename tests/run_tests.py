@@ -87,10 +87,15 @@ def good_result(pages_path):
                 "limitations": [{"value": "one synthetic dataset", "anchor": {"page": 1, "quote": quote}}],
             },
             "sections": [
-                {"order": 1, "level": 1, "title": "Abstract", "page_start": 1, "page_end": 1},
-                {"order": 2, "level": 1, "title": "1. Introduction", "page_start": 2, "page_end": 2},
-                {"order": 3, "level": 1, "title": "2. Methods", "page_start": 2, "page_end": 2},
-                {"order": 4, "level": 2, "title": "2.1. Data", "page_start": 3, "page_end": 3},
+                {"order": 1, "level": 1, "title": "Abstract", "page_start": 1, "page_end": 1,
+                 "purpose": {"value": "State the fixture purpose.", "anchor": {"page": 1, "quote": quote}},
+                 "results": {"value": "accuracy +3.5 percent", "anchor": {"page": 1, "quote": quote}}},
+                {"order": 2, "level": 1, "title": "1. Introduction", "page_start": 2, "page_end": 2,
+                 "purpose": {"value": "Introduce the fixture.", "anchor": {"page": 1, "quote": quote}}},
+                {"order": 3, "level": 1, "title": "2. Methods", "page_start": 2, "page_end": 2,
+                 "method": {"value": "Synthetic generation.", "anchor": {"page": 1, "quote": quote}}},
+                {"order": 4, "level": 2, "title": "2.1. Data", "page_start": 3, "page_end": 3,
+                 "method": {"value": "100 samples.", "anchor": {"page": 1, "quote": quote}}},
             ],
             "knowledge_points": [
                 {"id": "KP-001", "type": "finding", "term": "accuracy gain",
@@ -184,6 +189,32 @@ def main():
         check("blank.warns_no_text",
               any("no text layer" in w for w in sb["warnings"]), sb["warnings"])
 
+    # ---- degraded inputs: scanned (image-only) and encrypted
+    scan = os.path.join(ROOT, "tests", "fixtures", "scanned.pdf")
+    if os.path.isfile(scan):
+        rs = extract(scan, os.path.join(WORK, "scanned"), "font")
+        check("degraded.scanned.exit0", rs.returncode == 0, rs.stderr)
+        if rs.returncode == 0:
+            ss = load(os.path.join(WORK, "scanned.structure.json"))
+            check("degraded.scanned.no_text_warning",
+                  any("no text layer" in w for w in ss["warnings"]), ss["warnings"])
+            check("degraded.scanned.no_sections", ss["sections"] == [], len(ss["sections"]))
+    else:
+        check("degraded.scanned.SKIPPED_fixture_missing", True, "")
+
+    enc = os.path.join(ROOT, "tests", "fixtures", "encrypted.pdf")
+    if os.path.isfile(enc):
+        re_ = extract(enc, os.path.join(WORK, "encrypted"), "font")
+        check("degraded.encrypted.exit5", re_.returncode == 5, re_.returncode)
+        check("degraded.encrypted.message", "password-protected" in (re_.stderr or ""), re_.stderr)
+    else:
+        check("degraded.encrypted.SKIPPED_fixture_missing", True, "")
+
+    # ---- layout diagnostics are exposed for independent review
+    sd = load(pre + ".structure.json")
+    check("structure.multicolumn_field", "multicolumn_pages" in sd, list(sd.keys()))
+    check("structure.synthetic_single_column", sd.get("multicolumn_pages") == [], sd.get("multicolumn_pages"))
+
     # ---- validator positive
     case = os.path.join(WORK, "case_synth.json")
     write_json(case, {"case_id": "case-synthetic-001",
@@ -235,6 +266,51 @@ def main():
     vj5 = json.loads(v.stdout) if v.stdout.strip().startswith("{") else {}
     check("valid.bad_quote.exit0_warning",
           v.returncode == 0 and vj5.get("anchors_unverified", 0) >= 1, vj5.get("warnings"))
+
+    # ---- coverage metrics and quality warnings
+    metrics = vj.get("metrics") or {}
+    check("metrics.present", "section_anchor_coverage" in metrics, metrics)
+    check("metrics.good_full_coverage",
+          metrics.get("section_anchor_coverage") == 1.0, metrics)
+
+    no_anchor = good_result(pre + ".pages.jsonl")
+    for key in ("purpose", "method", "results", "conclusion"):
+        sec = no_anchor["note"]["sections"][0].get(key)
+        if isinstance(sec, dict):
+            sec.pop("anchor", None)
+    bp7 = os.path.join(WORK, "result_no_anchor.json")
+    write_json(bp7, no_anchor)
+    v = validate(bp7, case, pre + ".pages.jsonl", pre + ".structure.json")
+    vj7 = json.loads(v.stdout) if v.stdout.strip().startswith("{") else {}
+    check("metrics.section_without_anchor_warns",
+          any("no anchor" in w for w in vj7.get("warnings", [])), vj7.get("warnings"))
+    check("metrics.section_without_anchor_exit0", v.returncode == 0, v.stdout)
+
+    no_num = good_result(pre + ".pages.jsonl")
+    no_num["note"]["paper_card"]["data"].pop("anchor", None)
+    bp8 = os.path.join(WORK, "result_numeric_unanchored.json")
+    write_json(bp8, no_num)
+    v = validate(bp8, case, pre + ".pages.jsonl", pre + ".structure.json")
+    vj8 = json.loads(v.stdout) if v.stdout.strip().startswith("{") else {}
+    check("metrics.numeric_claim_warns",
+          any("numeric claim without anchor" in w for w in vj8.get("warnings", [])),
+          vj8.get("warnings"))
+    check("metrics.numeric_rate_drops",
+          (vj8.get("metrics", {}).get("numeric_anchor_rate") or 1) <
+          (metrics.get("numeric_anchor_rate") or 1), vj8.get("metrics"))
+
+    dup = good_result(pre + ".pages.jsonl")
+    dup["note"]["knowledge_points"].append(
+        {"id": "KP-004", "type": "metric", "term": "Accuracy gain",
+         "definition": "Duplicated term with different casing.", "anchor": {"page": 1,
+         "quote": "The key finding is that accuracy improves by 3.5 percent under condition X."}})
+    bp9 = os.path.join(WORK, "result_dup_kp.json")
+    write_json(bp9, dup)
+    v = validate(bp9, case, pre + ".pages.jsonl", pre + ".structure.json")
+    vj9 = json.loads(v.stdout) if v.stdout.strip().startswith("{") else {}
+    check("metrics.duplicate_kp_warns",
+          any("duplicate knowledge_point term" in w for w in vj9.get("warnings", [])),
+          vj9.get("warnings"))
 
     # page out of range -> error
     bad6 = good_result(pre + ".pages.jsonl")

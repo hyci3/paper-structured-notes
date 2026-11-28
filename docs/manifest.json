@@ -1,40 +1,40 @@
 {
   "runtime_files": 8,
-  "total_bytes": 61930,
-  "max_file_bytes": 25272,
+  "total_bytes": 72195,
+  "max_file_bytes": 26132,
   "files": {
     "SKILL.md": {
-      "sha256": "6c65e91e0d8992c635dcd918c58283494978d8e8685b3f97c1d612585f099535",
-      "bytes": 7849
+      "sha256": "c85bb59c9e298464b44e27f2817ec23bb2b7ec7c78abeee398f6830d218d3814",
+      "bytes": 9883
     },
     "assets\\note-template.md": {
       "sha256": "bb425627bc5437e218ad416bcf8b29f22b1dba0539e810ef7a98c8e6821e5e94",
       "bytes": 1537
     },
     "references\\note-schema.md": {
-      "sha256": "70f2147d9ca3391f450985010b6342ef5b6d0b4d5738d3cded7b992ba3ce8473",
-      "bytes": 4440
+      "sha256": "7cf4ba86d631d2a461131ba68bd85abe65a76701a206a04452bdd41ef30f4ff6",
+      "bytes": 5278
     },
     "references\\pdf-parsing.md": {
-      "sha256": "e78ee570d72cf7327991a35c1ab3009fb11dab63ce24f2c8433491e526aa4c3e",
-      "bytes": 4975
+      "sha256": "d9e8d041ccf954b29a5a6ad0a9dcf4e3dc4b32b31d4a434b8ca62ab177a988f5",
+      "bytes": 5889
     },
     "references\\uncertainty.md": {
       "sha256": "37e93516f415900bb56ab7dd155a4d857feb9059e656748c441396689ca0d3c3",
       "bytes": 2354
     },
     "scripts\\extract_structure.py": {
-      "sha256": "4fd1b53bf3077a07ab72b1dcaac164feb82b438cf838d7c8a64bc64e526cf8fe",
-      "bytes": 25272
+      "sha256": "2cac52ea87a3a8adbfe4e8b89fb0310ee85139185293ffd688c8ff9514b31af9",
+      "bytes": 26132
     },
     "scripts\\render_note.py": {
       "sha256": "e660c03a0b56b74e93cfd42c82b700763a10d8efec92eac32e4e4875dca7bd85",
       "bytes": 5998
     },
     "scripts\\validate_result.py": {
-      "sha256": "f9a8e2bc111a53d1f15d698a175239fad87731f3c1bdd1f34d1c0e9f249308c5",
-      "bytes": 9505
+      "sha256": "1841d9997b2cfe288a43e1f1e2f6c7260b11fc1ed0a19ec5ebb5933c22167d9b",
+      "bytes": 15124
     }
   },
-  "aggregate_sha256": "5bff2410bf6d787e3f554daab84d188d8863689f5fbe59383b08865d3f6d08bd"
+  "aggregate_sha256": "5bfef387f5c175fc0c1242b280bb8b79ec30aae01501e01d7abdb7f2ab6222d3"
 }

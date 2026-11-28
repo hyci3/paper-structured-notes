@@ -57,18 +57,22 @@
 
 | 证据层 | 实际执行 | 结果 |
 |---|---|---|
-| 确定性单元/fixture | `python tests/run_tests.py` | 110/110 通过，0 失败，0 跳过 |
+| 确定性单元/fixture | `python tests/run_tests.py` | 124/124 通过，0 失败，0 跳过 |
 | 合成真值（章节） | 3 页 5 个植入标题，字体/文本两模式 | 全部命中，正文未误判 |
 | 合成双栏 | 1 页 2 栏各 24 行 | 标题不跨栏合并；左栏先于右栏；无行内混排 |
 | 无文本层 | 合成空白页 | 触发 no-text-layer 告警 |
-| 校验器正负例 | 缺字段/错状态/缺 case_id/乱序/越界页/错引文 | 前 5 类 exit 1；错引文 exit 0 + 未核验计数 |
+| 扫描件 | 真实论文一页渲染为图片后合成 PDF | 退出码 0，`little or no text layer`，0 章节，不臆造 |
+| 加密 PDF | RC4-128 加密的三页 PDF | 退出码 5，明确 `password-protected` |
+| 校验器正负例 | 缺字段/错状态/缺 case_id/乱序/越界页/错引文/无锚点章节/无锚点数值/重复知识点 | 结构类 exit 1；证据类 exit 0 + 计数与告警 |
 | 真实单栏论文 | Chinchilla 36 页 | 21 个章节、零误报；字体/文本模式覆盖核心章节；首页摘要完整 |
 | 留出真实双栏论文 | ResNet（CVPR，12 页，未参与调参） | 13 个章节全部命中、3.2 先于 3.3、首页摘要与阅读顺序正确 |
 | 多论文语料 | Attention / BERT / PointNet / VGG / GPT-3（12–75 页） | 24 / 20 / 17 / 16 / 44 节，子节顺序与顶层结构均正确；修复 9 类解析缺陷 |
+| 语义独立核对 | 6 页切片笔记，50 条断言，独立 agent 只读核对 | 0 处编造/方向错误；9 处轻微偏差，归为 6 类可预防模式（docs/08） |
+| A/B 对照 | 同案例、同预算、同 harness，加载/不加载 Skill | 章节覆盖 7/7 vs 仅摘要；契约合法 vs 自造 status；锚点 111 vs 105；耗时相当（docs/09） |
 | 隔离包 Agent（第 1 次） | 仅 `submission/`，36 页正文 | `valid=True`，6 契约字段，204/204 锚点；暴露 11 项缺陷 |
 | 隔离包 Agent（第 2 次） | 修复后，第 1–6 页 | `mode=hybrid` 开箱可用，181/181 锚点，零警告，`out_of_scope` 正确使用 |
 | 随包示例 | `examples/result.example.json` | 20/20 锚点机检通过 |
-| 包约束 | 8 个运行时文件 | 61,930 字节，无符号链接，UTF-8，frontmatter name=weekly-skill |
-| 平台 Harness / 提交 | 已装 CLI 0.1.58、已登录、题面已下载 | `trace validate` 与 `submit --dry-run` 均在打包前被"缺真实轨迹"拦截（exit 1，未创建 attempt）；安装态包自检通过（181/181 锚点） |
+| 包约束 | 8 个运行时文件 | 72,195 字节，无符号链接，UTF-8，frontmatter name=weekly-skill |
+| 平台 Harness / 提交 | 已装 CLI 0.1.58、已登录、题面已下载 | 首次提交 attempt 119430，得分 77.3333（人工评审，已定分） |
 
 > 结构校验通过不等于语义正确；上表不含真实论文的语义质量结论（两次试用均为 `semantic_validation=not_performed`）。

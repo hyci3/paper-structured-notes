@@ -41,6 +41,18 @@
 
 **引文宁可短而真，不可长而编。** 校验器按页做空白归一化子串匹配；匹配失败会在 `warnings` 中报告。
 
+**两种匹配结果分开计数**：`anchors_verified` 为精确命中；`anchors_verified_loose` 为"剥离数学/符号字形后才命中"。后者说明引文落在公式区间——公式里的 `0.50` 在文本层可能被渲染成 `0𝑌50`，此时应改引公式周围的散文，而不是公式本身。
+
+**校验器同时给出三个可量化指标**（`--json` 的 `metrics`）：
+
+| 指标 | 含义 | 建议阈值 |
+|---|---|---|
+| `section_anchor_coverage` | 有锚点的章节 / 有内容的章节 | ≥0.6，理想 1.0 |
+| `numeric_anchor_rate` | 带锚点的数值论断 / 全部数值论断 | ≥0.8，理想 1.0 |
+| `duplicate_knowledge_points` | 术语归一后重复的知识点条数 | 0 |
+
+覆盖率或数值锚点率低于阈值会记 warning；`duplicate_knowledge_points` 同时检查别名与术语的撞车。
+
 ## 3. paper
 
 ```json

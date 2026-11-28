@@ -4,7 +4,9 @@ Bohrium「Product Arena」赛题 `product-arena-06-6d8cf72b`：创作一个可�
 
 ## 目录
 
-- `docs/`：需求契约、Skill 结构、垂直切片计划、环境与材料清单、验收矩阵（规划文档，不进入运行时包）。
+- [QUICKSTART.md](QUICKSTART.md)：四步命令链、字段总表、指标解读、常见坑。
+- [FAQ.md](FAQ.md)：适用范围、解析与锚点的常见问题、质量判读。
+- `docs/`：需求契约、Skill 结构、垂直切片计划、环境与材料清单、验收矩阵、多论文评测、语义核对、A/B 对照、提交前验。
 - `skill/`：Skill 工作副本（可编辑源码；冻结后即运行时包）。
 - `tests/`：开发期测试 fixture 与脚本（不进入运行时包）。
 - `submission/`：提交副本（冻结时由 `skill/` 生成，运行时文件逐字节一致 + 说明文档）。

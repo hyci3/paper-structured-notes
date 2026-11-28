@@ -552,6 +552,17 @@ def detect_sections_text(pages: list, warnings: list) -> list:
 
 # ---------------------------------------------------------------- main
 
+def looks_encrypted(path: str, cap: int = 64 * 1024 * 1024) -> bool:
+    """Cheap check for an /Encrypt dictionary; used only to explain a parse failure."""
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as fh:
+            head = fh.read(min(size, cap))
+        return b"/Encrypt" in head
+    except OSError:
+        return False
+
+
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -623,6 +634,9 @@ def main() -> None:
         try:
             page_texts = page_texts_pdftotext(args.pdf, prefix + ".rawtext.txt")
         except RuntimeError as exc:
+            if looks_encrypted(args.pdf):
+                die("PDF is password-protected; decrypt it first, or read pages with OCR/vision "
+                    "and mark text-dependent claims cannot_determine", 5)
             die(str(exc), 4)
         if args.max_pages > 0:
             page_texts = page_texts[: args.max_pages]
@@ -633,6 +647,9 @@ def main() -> None:
     pages_list = [{"page": p["page"], "text": p["text"]} for p in page_texts]
     page_count = len(pages_list)
     if page_count == 0:
+        if looks_encrypted(args.pdf):
+            die("PDF is password-protected; decrypt it first, or read pages with OCR/vision "
+                "and mark text-dependent claims cannot_determine", 5)
         die("no pages extracted", 4)
 
     structure = {
@@ -642,6 +659,7 @@ def main() -> None:
         "text_mode": text_mode,
         "page_count": page_count,
         "body_size": body,
+        "multicolumn_pages": [p["page"] for p in pages if page_is_multicolumn(p)],
         "sections": sections,
         "warnings": warnings,
     }

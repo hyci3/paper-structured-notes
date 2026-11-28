@@ -33,6 +33,14 @@ def compact(s: str) -> str:
     return s.lower()
 
 
+def compact_ascii(s: str) -> str:
+    """Like compact() but drops math-font glyphs (𝑎, 𝑌, ×) that some PDFs substitute."""
+    return re.sub(r"[^0-9a-z\u4e00-\u9fff]", "", compact(s))
+
+
+STRUCTURAL_NAMES = {"abstract", "summary", "摘要", "概要"}
+
+
 def contract_fields(case: dict) -> list:
     oc = case.get("output_contract") or case.get("output_contracts") or case.get("expected_fields")
     names = []
@@ -61,6 +69,26 @@ def walk_anchors(node, path="root"):
     elif isinstance(node, list):
         for i, v in enumerate(node):
             yield from walk_anchors(v, f"{path}[{i}]")
+
+
+def walk_values(node, path="root"):
+    """Yield (path, value-string) for field-like dicts that carry a 'value'."""
+    if isinstance(node, dict):
+        val = node.get("value")
+        if isinstance(val, str):
+            yield path, val, node
+        for k, v in node.items():
+            yield from walk_values(v, f"{path}.{k}")
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from walk_values(v, f"{path}[{i}]")
+
+
+def norm_term(s: str) -> str:
+    s = s.lower().strip()
+    s = re.sub(r"\([^)]*\)", "", s)
+    s = re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", s)
+    return s
 
 
 def main() -> None:
@@ -145,7 +173,7 @@ def main() -> None:
     page_count = structure.get("page_count") or (max(pages) if pages else 0)
     section_titles = [s.get("title", "") for s in (structure.get("sections") or [])
                       if isinstance(s, dict) and s.get("title")]
-    checked = verified = unverified = 0
+    checked = verified = unverified = loose = 0
     for path, anchor in walk_anchors(result):
         quote = anchor.get("quote")
         page = anchor.get("page")
@@ -159,6 +187,7 @@ def main() -> None:
             continue
         sec = anchor.get("section")
         if isinstance(sec, str) and sec and section_titles \
+                and compact(sec) not in STRUCTURAL_NAMES \
                 and not any(sec == t or sec in t or t in sec for t in section_titles):
             warnings.append(f"{path}: anchor.section {sec!r} matches no detected section")
         checked += 1
@@ -169,6 +198,10 @@ def main() -> None:
             text = pages.get(page, "")
             if compact(quote) in compact(text):
                 verified += 1
+            elif compact_ascii(quote) and compact_ascii(quote) in compact_ascii(text):
+                loose += 1
+                warnings.append(f"{path}: quote matches only after stripping math/symbol glyphs "
+                                f"(page {page}); prefer quoting prose around formulas")
             else:
                 unverified += 1
                 warnings.append(f"{path}: quote not found on page {page}: {quote[:60]!r}")
@@ -176,6 +209,9 @@ def main() -> None:
     # note coverage
     note = result.get("note") or {}
     card = (note.get("paper_card") or {}) if isinstance(note, dict) else {}
+    metrics = {"sections": 0, "sections_with_anchor": 0, "section_anchor_coverage": None,
+               "numeric_claims": 0, "numeric_claims_anchored": 0, "numeric_anchor_rate": None,
+               "knowledge_points": 0, "duplicate_knowledge_points": 0}
     if isinstance(note, dict):
         for key in CARD:
             if key not in card:
@@ -196,6 +232,80 @@ def main() -> None:
         if not kps:
             warnings.append("note.knowledge_points is empty")
 
+        # --- coverage metrics (structure only, never semantic correctness)
+        sec_stats = []
+        for idx, s in enumerate(sections):
+            if not isinstance(s, dict):
+                continue
+            n_anchor = sum(1 for _ in walk_anchors(s))
+            has_content = any(
+                isinstance(s.get(k), dict)
+                and s[k].get("status") not in ("not_reported", "cannot_determine")
+                and str(s[k].get("value", "")).strip()
+                for k in ("purpose", "method", "results", "conclusion"))
+            sec_stats.append((s.get("title") or f"#{idx}", n_anchor, has_content))
+        covered = sum(1 for _, n, _ in sec_stats if n > 0)
+        metrics["sections"] = len(sec_stats)
+        metrics["sections_with_anchor"] = covered
+        if sec_stats:
+            metrics["section_anchor_coverage"] = round(covered / len(sec_stats), 3)
+            if len(sec_stats) >= 3 and covered / len(sec_stats) < 0.6:
+                warnings.append(f"low section anchor coverage: {covered}/{len(sec_stats)}")
+        no_anchor = [t for t, n, has in sec_stats if has and n == 0]
+        if no_anchor:
+            warnings.append("sections with content but no anchor: " + ", ".join(no_anchor))
+
+        numeric_total = numeric_anchored = 0
+        for path, val, node in walk_values(note, "note"):
+            if not re.search(r"\d", val):
+                continue
+            if node.get("status") in ("not_reported", "cannot_determine"):
+                continue
+            if "identifier" in path or "venue_year" in path:
+                continue
+            numeric_total += 1
+            if isinstance(node.get("anchor"), dict):
+                numeric_anchored += 1
+            else:
+                warnings.append(f"{path}: numeric claim without anchor")
+        metrics["numeric_claims"] = numeric_total
+        metrics["numeric_claims_anchored"] = numeric_anchored
+        if numeric_total:
+            metrics["numeric_anchor_rate"] = round(numeric_anchored / numeric_total, 3)
+
+        terms, defs, aliases = {}, {}, {}
+        dup = 0
+        for k in kps:
+            if not isinstance(k, dict):
+                continue
+            kid = k.get("id")
+            t = norm_term(str(k.get("term", "")))
+            d = norm_term(str(k.get("definition", "")))
+            if t:
+                if t in terms:
+                    dup += 1
+                    warnings.append(f"duplicate knowledge_point term {k.get('term')!r} ({terms[t]} vs {kid})")
+                else:
+                    terms[t] = kid
+            if len(d) >= 12:
+                if d in defs:
+                    dup += 1
+                    warnings.append(f"duplicate knowledge_point definition ({defs[d]} vs {kid})")
+                else:
+                    defs[d] = kid
+            for a in (k.get("aliases") or []):
+                na = norm_term(str(a))
+                if not na:
+                    continue
+                if na in aliases and aliases[na] != kid:
+                    warnings.append(f"alias {a!r} shared by {aliases[na]} and {kid}")
+                aliases.setdefault(na, kid)
+        for na, kid in aliases.items():
+            if na in terms and terms[na] != kid:
+                warnings.append(f"alias collides with the term of {terms[na]} (used by {kid})")
+        metrics["knowledge_points"] = len(ids)
+        metrics["duplicate_knowledge_points"] = dup
+
     if "semantic_validation" not in result:
         warnings.append("semantic_validation not declared (write not_performed if not reviewed)")
 
@@ -214,7 +324,9 @@ def main() -> None:
         "contract_fields": len(names),
         "anchors_checked": checked,
         "anchors_verified": verified,
+        "anchors_verified_loose": loose,
         "anchors_unverified": unverified,
+        "metrics": metrics,
         "structure_only": True,
         "semantic_validation": "not_performed",
     }
@@ -222,7 +334,15 @@ def main() -> None:
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     else:
         print(f"valid={summary['valid']}  contract_fields={len(names)}  anchors={checked} "
-              f"(verified={verified}, unverified={unverified})")
+              f"(verified={verified}, loose={loose}, unverified={unverified})")
+        cov = metrics["section_anchor_coverage"]
+        rate = metrics["numeric_anchor_rate"]
+        print(f"coverage: {metrics['sections_with_anchor']}/{metrics['sections']} sections anchored"
+              + (f" ({cov:.0%})" if cov is not None else "")
+              + f"; numeric claims anchored {metrics['numeric_claims_anchored']}/{metrics['numeric_claims']}"
+              + (f" ({rate:.0%})" if rate is not None else "")
+              + f"; knowledge_points {metrics['knowledge_points']}"
+              + (f" ({metrics['duplicate_knowledge_points']} duplicate)" if metrics["duplicate_knowledge_points"] else ""))
         for e in errors:
             print(f"  ERROR: {e}")
         for w in warnings:

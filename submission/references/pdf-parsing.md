@@ -46,19 +46,26 @@ pdftotext -layout -enc UTF-8 paper.pdf paper.txt
   2. 重排后校验标题顺序是否为 1→2→3…；不单调则回退到逐栏独立读取；
   3. 在 `change_log` 记录所用策略。
 - 三栏及以上：按 `left` 聚类峰数判断栏数，同样先列后行重排。
+- `structure.json` 的 `multicolumn_pages` 列出被判为多栏的页码，可用于人工快速核对判定是否离谱（例如全篇单栏却出现大量多栏页）。
 
 ## 5. 扫描件与无文本层
 
 判定：`pdftotext` 输出字符数 / 页数 < 50，或单页几乎全空白。
+
+脚本实测行为（`tests/fixtures/scanned.pdf`，真实论文一页渲染为图片后合成）：退出码 0，`warnings` 含 `little or no text layer (chars=0)`，`sections` 为空，页文本为空串。
 
 处置顺序：
 1. `pdftoppm -r 150 -png` 渲染页图，用宿主视觉能力阅读；锚点降为"页 + 图区描述"，并标 `cannot_determine` 具体数值。
 2. 若宿主有 OCR 且任务要求精确引文：OCR 后仍需人工/视觉抽查，`mode=ocr`。
 3. 都没有：`status=blocked`，说明缺哪一层证据，不得编造正文。
 
+**注意：标题标签本身也可能不在文本层。** 实测 Chinchilla 全篇找不到字符串 `Abstract`（矢量或特殊字体绘制），任何解析器都取不到。因此"笔记里有 Abstract 一节、结构里没有"是正常现象，按 canonical 名称处理即可，不要据此认为解析失败。
+
 ## 6. 加密与权限
 
-`pdfinfo` 显示 `Encrypted: yes` 且无法解密 → `status=failed`，记录文件路径与错误类型；不要尝试绕过权限。
+`pdfinfo` 显示 `Encrypted: yes` 且无法解密 → 脚本以**退出码 5** 报 `PDF is password-protected`（先检查 `/Encrypt`，避免把加密误报成 xref 损坏）。
+
+处置：解密后重试；或用视觉读取并按 `cannot_determine` 标注文本依赖项；仍不可读则 `status=blocked` + 原因。不要尝试绕过权限。
 
 ## 7. 超长文档与预算
 
