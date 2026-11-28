@@ -137,10 +137,25 @@ playground submit --challenge-id product-arena-06-6d8cf72b --outputs submission 
 
 **包在同一 attempt 内不可替换**：发现包内技能目录名取自 `--skill` 参数 basename（`submission`）后，尝试用 `--attempt-id 121355 --bundle <修正包>` 重传，服务端返回 `HTTP 409 submission_conflict: This attempt already has a different submission`。题面写明"评测方把 Skill 安装到 `/skills/weekly-skill`"，安装路径由评测方固定、且 frontmatter 名一致，故按原包保留该记录；如需让包内目录名与之一致，只能新建 attempt。
 
+### 7.2 第三次提交（收紧内容下限）
+
+121355 定分 70.3333 后，按 docs/10-diagnosis-and-fix.md 的诊断提高内容下限，再提交一次：
+
+| 项 | 值 |
+|---|---|
+| attempt id | `122570` |
+| 提交时间 | 2026-11-28 23:00 (+08:00) |
+| 状态 | `submitted`；`scoringState.state=queued`，`scoreIsFinal=false` |
+| bundle | 5,869,432 B，SHA-256 `8debefc8…0748a4`（dry-run 另构建为 `45249b13…`，每次构建含时间戳） |
+| 轨迹 | 1,113 / 1,113 事件可用（`trace validate` 通过） |
+| 包内技能 | `skills/submission/SKILL.md`，8 个运行时文件 / 78,540 B |
+| 额度 | `countsTowardQuota=false` |
+| 相对 `121355` 的变化 | `key_findings` 内容下限（≥3 条、含关键数值）、第 3 条改为双向约束、变薄告警与 `key_findings_chars`/`material_digits` 指标、152 项测试 |
+
 ## 8. 结论
 
 - 第 4 步的两项检查全部通过：轨迹可读（首次 592/592，优化后复验 927/927），打包与校验通过（`status=dry_run`，`warnings: none`，均未创建 attempt）。
 - 交付材料齐备：Skill、说明、示例、GitHub 链接均已就位；包在安装态下可运行，体积与文件数合规，无绝对路径依赖。
 - 已按授权正式提交，attempt `119430` 进入评审队列并定分 77.3333（人工评审）。
-- 优化后（解析器跨领域修复、校验指标、语义纪律）两个 dry-run 均通过；随后按用户指示以新包提交 attempt `121355`，与 `119430` 并存，`countsTowardQuota=false`。
-- 等待评审期间不做重复提交；如需再改，应先有评审反馈或新的可验证证据。
+- 优化后（解析器跨领域修复、校验指标、语义纪律）两个 dry-run 均通过；随后按用户指示以新包提交 attempt `121355`（定分 70.3333），再按 `docs/10` 的诊断为内容下限补强后提交 attempt `122570`（queued）。
+- 三次提交的 `countsTowardQuota` 均为 `false`；`119430` 与 `121355` 已定分，`122570` 等待评审。
