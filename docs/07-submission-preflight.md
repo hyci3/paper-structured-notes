@@ -62,11 +62,14 @@ playground submit --challenge-id product-arena-06-6d8cf72b \
 
 模型分布（`assistant/message.source`）：`scix/dsflash-high` 209 次、`scix/dspro-high` 13 次，故声明为二者组合而非单一模型名。
 
-## 6. 缺件
+## 6. 交付材料状态
 
-| 缺件 | 影响 | 解除条件 |
-|---|---|---|
-| `GITHUB_URL.txt` | 附加 5 分无法获得；交付要求未满足 | 提供公开仓库 URL（首行） |
+| 材料 | 状态 |
+|---|---|
+| Skill 本体（`submission/SKILL.md` + references/scripts/assets） | 已就位，8 个运行时文件 / 61,930 B，哈希一致 |
+| 使用与方法说明（`submission/README.md`） | 已就位 |
+| 最小调用示例（`submission/examples/`） | 已就位，示意输出已标注为示例 |
+| `GITHUB_URL.txt` | 已就位：`https://github.com/hyci3/paper-structured-notes` |
 
 ## 7. 正式提交（待授权）
 
@@ -84,5 +87,5 @@ playground submit --challenge-id product-arena-06-6d8cf72b \
 ## 8. 结论
 
 - 第 4 步的两项检查全部通过：轨迹可读（543/543），打包与校验通过（`status=dry_run`，无错误）。
-- 包在安装态下可运行、可校验，体积与文件数合规，无绝对路径依赖。
-- 正式提交尚缺两项外部输入：`GITHUB_URL.txt` 的内容，以及提交授权（消耗 1 次额度）。
+- 交付材料齐备：Skill、说明、示例、GitHub 链接均已就位；包在安装态下可运行，体积与文件数合规，无绝对路径依赖。
+- 唯一剩余动作为正式提交，需用户授权（消耗 1 次额度）。

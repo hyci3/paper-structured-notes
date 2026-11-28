@@ -45,7 +45,7 @@
 | 平台 Harness 运行 | not_run | 无平台执行入口 | 平台按 `/input` + `/skills/weekly-skill` 运行 |
 | `playground trace validate` / `submit --dry-run` | not_run | 本机未探测到 playground CLI | 提供 CLI 与 challenge 凭证 |
 | 正式提交 | not_run | 需用户明确授权且提交次数有限 | 用户授权 + bundle 冻结 |
-| GitHub 公开链接（附加 5 分） | not_run | 用户未提供仓库地址 | 提供 URL 后写入提交目录根 `GITHUB_URL.txt` |
+| GitHub 公开链接（附加 5 分） | done | `https://github.com/hyci3/paper-structured-notes`；已推送 13 个提交，并写入 `submission/GITHUB_URL.txt` | 无需再操作 |
 | 真实扫描件 / 加密 PDF | not_run | 无合法样本 | 提供样本后重跑异常路径 |
 | 语义质量独立复核 | not_performed | 两次隔离试用的 `semantic_validation` 均为 `not_performed` | 独立评审或人工逐条核对 |
 
