@@ -19,6 +19,10 @@ Bohrium「Product Arena」赛题 `product-arena-06-6d8cf72b`：创作一个可�
 - GitHub 公开链接：<https://github.com/hyci3/paper-structured-notes>，已写入 `submission/GITHUB_URL.txt`。
 - 未执行：正式提交（待授权，消耗 1 次额度）。
 
+## 示例输出
+
+[examples/note.example.md](examples/note.example.md) 是由 [examples/result.example.json](examples/result.example.json) 渲染出的笔记示例，基于自建合成 PDF，**非真实论文结论，也不是平台正式案例结果**；其 20 条引文锚点可用 `validate_result.py` 复核。
+
 ## 常用命令
 
 ```bash

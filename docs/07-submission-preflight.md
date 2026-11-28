@@ -5,7 +5,7 @@
 | 项 | 值 |
 |---|---|
 | CLI | `@paper2arm/playground-cli@0.1.58` |
-| 认证 | 已登录：胡毅超（user id 1564512），`api_base=https://play.bohrium.com/api` |
+| 认证 | 已登录（CLI 凭证有效），`api_base=https://play.bohrium.com/api` |
 | 赛题 | `product-arena-06-6d8cf72b`，`status=open`，`ARMI:2611.000028v6` |
 | 官方评分方式 | `scoring.strategy = human_review_only`（"No automated scoring; reviewers grade attempts manually."），0–100 分 |
 | 本题历史 attempt | 0（`attempt list` 中 8 条记录均属兄弟赛题） |
