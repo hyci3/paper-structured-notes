@@ -12,8 +12,8 @@ Bohrium「Product Arena」赛题 `product-arena-06-6d8cf72b`：创作一个可�
 ## 状态
 
 - 需求契约、Skill 实现、参考文件、脚本、示例与测试基座已完成。
-- 最终全量门：`python tests/run_tests.py` → 66/66 通过（含留出双栏论文 ResNet）。
-- 冻结快照：8 个运行时文件 / 57,064 字节 / 聚合 SHA-256 `69d8825f…fa6754`（见 `docs/05-freeze-record.md`）。
+- 最终全量门：`python tests/run_tests.py` → 110/110 通过（含留出双栏论文与 5 篇多论文语料）。
+- 冻结快照：8 个运行时文件 / 61,930 字节 / 聚合 SHA-256 `5bff2410…6d08bd`（见 `docs/05-freeze-record.md`）。
 - 两次隔离包 Agent 试用通过（`valid=True`，锚点 204/204 与 181/181）。
 - 未执行：平台 Harness、`playground` preflight、正式提交、GitHub 链接（缺 CLI/授权/仓库地址）。
 

@@ -6,7 +6,7 @@
     "paper": {
       "title": {
         "value": "Synthetic Test Paper",
-        "anchor": {"page": 1, "section": "Title", "quote": "Synthetic Test Paper"}
+        "anchor": {"page": 1, "quote": "Synthetic Test Paper"}
       },
       "authors": [],
       "venue_year": "not reported (synthetic fixture)",

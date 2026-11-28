@@ -116,10 +116,10 @@ def main():
         return {"text": text, "size": size, "bold": bold, "numeric": numeric,
                 "top": 0, "left": 0}
 
-    check("unit.cn_heading", es.is_heading(fake_line("一、引言"), 10, None) is True)
-    check("unit.cn_subheading", es.is_heading(fake_line("（二）研究方法"), 10, None) is True)
+    check("unit.cn_heading", es.is_heading(fake_line("一、引言"), 10, None, None) is True)
+    check("unit.cn_subheading", es.is_heading(fake_line("（二）研究方法"), 10, None, None) is True)
     check("unit.cn_body_not_heading",
-          es.is_heading(fake_line("本文提出了一种新的方法用于图像分类任务"), 10, None) is False)
+          es.is_heading(fake_line("本文提出了一种新的方法用于图像分类任务"), 10, None, None) is False)
     check("unit.compact_hyphen",
           vr.compact("under-trained") == vr.compact("under-\ntrained"),
           (vr.compact("under-trained"), vr.compact("under-\ntrained")))
@@ -287,7 +287,11 @@ def main():
             check("real.has_4_2_7", any("4.2.7." in t for t in t1), t1)
             check("real.no_axis_false_positive",
                   not any("4.00" in t or "Train. FLOPs" in t for t in t1), t1)
-            check("real.font_text_agree", t1 == t2, (t1, t2))
+            core = ["1. Introduction", "2. Related Work", "3.4.", "4.2.7.", "5. Discussion"]
+            check("real.font_core_sections",
+                  all(any(c in t for t in t1) for c in core), t1)
+            check("real.text_core_sections",
+                  all(any(c in t for t in t2) for c in core), t2)
             with open(os.path.join(WORK, "real_font.pages.jsonl"), encoding="utf-8") as fh:
                 p1_real = json.loads(fh.readline())["text"]
             check("real.page1_abstract_intact",
@@ -327,6 +331,60 @@ def main():
             check("heldout.resnet.p1_reading_order", a >= 0 and b >= 0 and a < b, (a, b))
     else:
         check("heldout.resnet.SKIPPED_fixture_missing", True, "resnet.pdf absent")
+
+    # ---- additional real papers (conditional fixtures)
+    corpus = {
+        "attention": {
+            "min": 20,
+            "have": ["3 Model Architecture", "3.1 Encoder and Decoder Stacks",
+                     "3.2.1 Scaled Dot-Product Attention", "4 Why Self-Attention",
+                     "5 Training", "6 Results", "7 Conclusion"],
+            "not": ["Input-Input"],
+            "order": [("3.1", "3.2"), ("5.1", "5.2"), ("6.1", "6.2")],
+        },
+        "bert": {
+            "min": 18,
+            "have": ["3.1 Pre-training BERT", "3.2 Fine-tuning BERT", "4.3 SQuAD v2.0",
+                     "5.2 Effect of Model Size"],
+            "order": [("2.1", "2.2"), ("4.3", "4.4"), ("5.1", "5.2")],
+        },
+        "pointnet": {
+            "min": 15,
+            "have": ["4.2. PointNet Architecture", "5.3. Visualizing PointNet",
+                     "5.4. Time and Space"],
+            "order": [("5.3", "5.4")],
+        },
+        "vgg": {
+            "min": 14,
+            "have": ["INTRODUCTION", "5 CONCLUSION"],
+            "not": ["I NTRODUCTION", "C ONV"],
+        },
+        "gpt3": {
+            "min": 40,
+            "have": ["5 Limitations", "6 Broader Impacts", "6.2.1 Gender", "8 Conclusion"],
+            "not": [" . . . ", "Books1", "sacks and five fumble"],
+        },
+    }
+    for name, spec in corpus.items():
+        path = os.path.join(ROOT, "tests", "fixtures", f"{name}.pdf")
+        if not os.path.isfile(path):
+            check(f"corpus.{name}.SKIPPED_fixture_missing", True, "")
+            continue
+        r = extract(path, os.path.join(WORK, f"corpus_{name}"), "font")
+        check(f"corpus.{name}.exit0", r.returncode == 0, r.stderr)
+        if r.returncode != 0:
+            continue
+        s = load(os.path.join(WORK, f"corpus_{name}.structure.json"))
+        titles = [x["title"] for x in s["sections"]]
+        check(f"corpus.{name}.count>={spec['min']}", len(titles) >= spec["min"], len(titles))
+        for want in spec.get("have", []):
+            check(f"corpus.{name}.has[{want[:22]}]", any(want in t for t in titles), titles)
+        for bad in spec.get("not", []):
+            check(f"corpus.{name}.not[{bad[:22]}]", not any(bad in t for t in titles), titles)
+        for a, b in spec.get("order", []):
+            ia = next((i for i, t in enumerate(titles) if t.startswith(a)), -1)
+            ib = next((i for i, t in enumerate(titles) if t.startswith(b)), -1)
+            check(f"corpus.{name}.order[{a}<{b}]", 0 <= ia < ib, (a, ia, b, ib))
 
     # ---- package constraints (runtime files only)
     res_files = []

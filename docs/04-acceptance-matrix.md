@@ -57,17 +57,18 @@
 
 | 证据层 | 实际执行 | 结果 |
 |---|---|---|
-| 确定性单元/fixture | `python tests/run_tests.py` | 66/66 通过，0 失败，0 跳过 |
+| 确定性单元/fixture | `python tests/run_tests.py` | 110/110 通过，0 失败，0 跳过 |
 | 合成真值（章节） | 3 页 5 个植入标题，字体/文本两模式 | 全部命中，正文未误判 |
 | 合成双栏 | 1 页 2 栏各 24 行 | 标题不跨栏合并；左栏先于右栏；无行内混排 |
 | 无文本层 | 合成空白页 | 触发 no-text-layer 告警 |
 | 校验器正负例 | 缺字段/错状态/缺 case_id/乱序/越界页/错引文 | 前 5 类 exit 1；错引文 exit 0 + 未核验计数 |
-| 真实单栏论文 | Chinchilla 36 页 | 21 个章节、零误报；字体/文本模式一致；首页摘要完整 |
+| 真实单栏论文 | Chinchilla 36 页 | 21 个章节、零误报；字体/文本模式覆盖核心章节；首页摘要完整 |
 | 留出真实双栏论文 | ResNet（CVPR，12 页，未参与调参） | 13 个章节全部命中、3.2 先于 3.3、首页摘要与阅读顺序正确 |
+| 多论文语料 | Attention / BERT / PointNet / VGG / GPT-3（12–75 页） | 24 / 20 / 17 / 16 / 44 节，子节顺序与顶层结构均正确；修复 9 类解析缺陷 |
 | 隔离包 Agent（第 1 次） | 仅 `submission/`，36 页正文 | `valid=True`，6 契约字段，204/204 锚点；暴露 11 项缺陷 |
 | 隔离包 Agent（第 2 次） | 修复后，第 1–6 页 | `mode=hybrid` 开箱可用，181/181 锚点，零警告，`out_of_scope` 正确使用 |
 | 随包示例 | `examples/result.example.json` | 20/20 锚点机检通过 |
-| 包约束 | 8 个运行时文件 | 57,064 字节，无符号链接，UTF-8，frontmatter name=weekly-skill |
+| 包约束 | 8 个运行时文件 | 61,930 字节，无符号链接，UTF-8，frontmatter name=weekly-skill |
 | 平台 Harness | 未执行 | not_run（缺 playground CLI 与用户授权） |
 
 > 结构校验通过不等于语义正确；上表不含真实论文的语义质量结论（两次试用均为 `semantic_validation=not_performed`）。

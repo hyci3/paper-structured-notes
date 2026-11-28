@@ -8,9 +8,9 @@
 | 工作副本 | `skill/` |
 | 提交副本 | `submission/` |
 | 运行时文件数 | 8 |
-| 运行时总字节 | 57,064 |
-| 单文件最大 | 21,050（scripts/extract_structure.py） |
-| 聚合 SHA-256 | `69d8825fd99089d7a904a10da6735565b69fb40460e83a12fe8e95aa60fa6754` |
+| 运行时总字节 | 61,930 |
+| 单文件最大 | 25,272（scripts/extract_structure.py） |
+| 聚合 SHA-256 | `5bff2410bf6d787e3f554daab84d188d8863689f5fbe59383b08865d3f6d08bd` |
 | 哈希清单 | `docs/manifest.json` |
 | 符号链接 | 0 |
 | 编码/换行 | UTF-8、LF、末尾换行（`.gitattributes` 强制 `skill/** eol=lf`） |
@@ -22,9 +22,9 @@
 |---|---|---|
 | SKILL.md | 7,849 | 6c65e91e0d89 |
 | references/note-schema.md | 4,440 | 70f2147d9ca3 |
-| references/pdf-parsing.md | 4,331 | ddae3b8972a3 |
+| references/pdf-parsing.md | 4,975 | e78ee570d72c |
 | references/uncertainty.md | 2,354 | 37e93516f415 |
-| scripts/extract_structure.py | 21,050 | 98d87ff486f7 |
+| scripts/extract_structure.py | 25,272 | 4fd1b53bf307 |
 | scripts/render_note.py | 5,998 | e660c03a0b56 |
 | scripts/validate_result.py | 9,505 | f9a8e2bc111a |
 | assets/note-template.md | 1,537 | bb425627bc54 |
@@ -33,9 +33,10 @@
 
 ## 2. 最终全量门
 
-- 命令：`python tests/run_tests.py`（无过滤，含负例、真实论文、留出论文、包约束）
-- 结果：**66/66 通过，0 失败，0 跳过**
-- 覆盖：单元规则（中文标题、连字符归一化）、合成真值（3 页/5 标题）、合成双栏、无文本层、校验器 8 类正负例、真实单栏论文 36 页、留出双栏论文 12 页、随包示例 20 锚点、包约束。
+- 命令：`python tests/run_tests.py`（无过滤，含负例、真实论文、留出论文、多论文语料、包约束）
+- 结果：**110/110 通过，0 失败，0 跳过**
+- 覆盖：单元规则（中文标题、连字符归一化）、合成真值（3 页/5 标题）、合成双栏、无文本层、校验器 8 类正负例、真实单栏论文 36 页、留出双栏论文 12 页、多论文语料 5 篇（15/16/19/14/75 页）、随包示例 20 锚点、包约束。
+- 多论文语料每篇设有断言：章节数下限、必备章节、禁止项（图注/目录行/表格片段/作者行）、子节先后顺序。
 
 ## 3. 未执行项（不计为通过）
 

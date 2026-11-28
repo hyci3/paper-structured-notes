@@ -21,6 +21,7 @@ import xml.etree.ElementTree as ET
 
 NUM_TOKEN = re.compile(r"^[-+]?(?:\d[\d,]*)(?:\.\d+)?(?:[eE][-+]?\d+)?%?$")
 NUM_HEAD = re.compile(r"^(\d+(?:\.\d+)*)\.\s+(\S.*)$")
+NUM_HIER = re.compile(r"^(\d+(?:\.\d+)+)\s+(\S.*)$")
 NUM_SPACE = re.compile(r"^(\d+)\s+([A-Z][^\n]*)$")
 CANON = re.compile(
     r"^(abstract|references|acknowledge?ments|appendix(?:\s+[A-Z0-9]+)?)\s*$", re.I)
@@ -125,16 +126,15 @@ def parse_pdf2xml(xml_path: str) -> list:
     return pages
 
 
-def page_is_multicolumn(page: dict) -> bool:
-    """Two-column text layout: body-sized long lines start at two consistent margins,
-    the second near the page middle. Scattered figure labels do not form such a cluster."""
+def column_boundary(page: dict) -> float:
+    """Return the right-column left margin when the page has a two-column text layout, else 0."""
     lines = build_lines(page)
     width = page.get("width") or 0.0
     if not lines or width <= 0:
-        return False
+        return 0.0
     sizes = sorted(l["size"] for l in lines if l["size"] > 0)
     if not sizes:
-        return False
+        return 0.0
     med = sizes[len(sizes) // 2]
     lefts = sorted(
         l["left"] for l in lines
@@ -143,28 +143,35 @@ def page_is_multicolumn(page: dict) -> bool:
         and len(re.findall(r"[A-Za-z]{2,}", l["text"])) >= 3
     )
     if len(lefts) < 12:
-        return False
+        return 0.0
+    tol = max(12.0, width * 0.03)
     clusters = []
     for x in lefts:
-        if clusters and x - clusters[-1][-1] <= 8.0:
+        if clusters and x - clusters[-1][-1] <= tol:
             clusters[-1].append(x)
         else:
             clusters.append([x])
-    clusters.sort(key=len, reverse=True)
-    if len(clusters) < 2:
-        return False
-    c1, c2 = clusters[0], clusters[1]
-    x2 = sum(c2) / len(c2)
-    return 0.40 * width <= x2 <= 0.70 * width and len(c2) >= max(4, int(len(c1) * 0.25))
+    big = [c for c in clusters if len(c) >= max(6, int(len(lefts) * 0.15))]
+    if len(big) < 2:
+        return 0.0
+    centers = sorted(sum(c) / len(c) for c in big)
+    left_margin = centers[0]
+    for c in centers[1:]:
+        if 0.40 * width <= c <= 0.75 * width and c - left_margin >= 0.25 * width:
+            return c
+    return 0.0
+
+
+def page_is_multicolumn(page: dict) -> bool:
+    return column_boundary(page) > 0
 
 
 def ordered_lines(page: dict) -> list:
     """Lines in reading order: column-major on two-column pages, top-down otherwise."""
     lines = build_lines(page)
-    width = page.get("width") or 0.0
-    if width and page_is_multicolumn(page):
-        mid = width * 0.5
-        lines.sort(key=lambda l: (0 if l["left"] < mid * 0.95 else 1, l["top"], l["left"]))
+    boundary = column_boundary(page)
+    if boundary:
+        lines.sort(key=lambda l: (0 if l["left"] < boundary - 5 else 1, l["top"], l["left"]))
     else:
         lines.sort(key=lambda l: (l["top"], l["left"]))
     return lines
@@ -281,8 +288,48 @@ def page_body_size(page: dict) -> float:
     return weighted_median(sw)
 
 
-def is_heading(line: dict, body: float, nxt: dict | None) -> bool:
-    """Heading if numbering/canonical/vocabulary evidence holds; size is a guard, not the sole gate."""
+def page_margins(lines: list, body: float, width: float) -> list:
+    """Up to two dominant left margins of body-sized prose lines."""
+    lefts = sorted(l["left"] for l in lines
+                   if l["size"] <= body + 0.5 and len(l["text"]) >= 30)
+    if not lefts:
+        return []
+    tol = max(12.0, width * 0.03) if width else 12.0
+    clusters = []
+    for x in lefts:
+        if clusters and x - clusters[-1][-1] <= tol:
+            clusters[-1].append(x)
+        else:
+            clusters.append([x])
+    clusters.sort(key=len, reverse=True)
+    return [sum(c) / len(c) for c in clusters[:2] if len(c) >= max(4, len(lefts) * 0.1)]
+
+
+def repair_smallcaps(text: str) -> str:
+    """Repair 'I NTRODUCTION' -> 'INTRODUCTION' artifacts from small-caps fonts."""
+    prev = None
+    out = text
+    while prev != out:
+        prev = out
+        out = re.sub(r"\b([A-Z]) ([A-Z]{2,})", r"\1\2", out)
+    return out
+
+
+def valid_section_number(num: str) -> bool:
+    parts = num.split(".")
+    return len(parts) <= 4 and all(re.fullmatch(r"[1-9]\d*", p) for p in parts)
+
+
+def title_starts_upper(title: str) -> bool:
+    for ch in title:
+        if ch.isalpha():
+            return ch.isupper() or "\u4e00" <= ch <= "\u9fff"
+    return False
+
+
+def is_heading(line: dict, body: float, prev: dict | None, nxt: dict | None,
+               margins: list | None = None, width: float = 0.0) -> bool:
+    """Heading if numbering/canonical/vocabulary evidence holds; size alone is not enough."""
     text = line["text"].strip()
     if len(text) > 120:
         return False
@@ -292,21 +339,42 @@ def is_heading(line: dict, body: float, nxt: dict | None) -> bool:
         return False
     if CAPTION.match(text):
         return False
+    if re.search(r"\b(Figure|Table)\s+[A-Z]?\.?\d+", text):
+        return False
+    if re.search(r"(?:\s\.\s){3,}", text) or re.search(r"\.{4,}", text):
+        return False
     if text.endswith((".", ",", ";")) and len(text) > 40:
         return False
 
+    near = True
+    if margins and width:
+        line_w = line.get("right", line["left"]) - line["left"]
+        near = (min(abs(line["left"] - m) for m in margins) <= 30
+                or abs((line["left"] + line_w / 2) - width / 2) <= 60)
+
     m = NUM_HEAD.match(text)
     if m:
-        lead = m.group(1)
-        if int(lead.split(".")[0]) <= 60:
-            hierarchical = "." in lead
-            vocab = m.group(2).strip().lower() in HEADING_WORDS
-            if hierarchical or vocab or line["size"] >= body + 1.0:
+        num, title = m.group(1), m.group(2).strip()
+        if (valid_section_number(num) and int(num.split(".")[0]) <= 60
+                and len(title.split()) <= 14 and near and title_starts_upper(title)
+                and re.search(r"[A-Za-z]{2,}|[\u4e00-\u9fff]", title)):
+            if "." in num or title.lower() in HEADING_WORDS or line["size"] >= body + 1.0:
                 return True
+    mh = NUM_HIER.match(text)
+    if mh:
+        num, title = mh.group(1), mh.group(2).strip()
+        if (valid_section_number(num) and int(num.split(".")[0]) <= 60
+                and len(title) >= 3 and len(title.split()) <= 14 and near
+                and title_starts_upper(title)
+                and re.search(r"[A-Za-z]{2,}|[\u4e00-\u9fff]", title)):
+            return True
     m2 = NUM_SPACE.match(text)
-    if m2 and int(m2.group(1).split(".")[0]) <= 60 and len(text) <= 80 \
-            and line["size"] >= body + 1.5:
-        return True
+    if m2:
+        num, title = m2.group(1), m2.group(2).strip()
+        if (valid_section_number(num) and int(num) <= 60 and len(text) <= 80
+                and len(title.split()) <= 14 and near and title_starts_upper(title)
+                and line["size"] >= body + 1.5):
+            return True
     if CN_HEAD.match(text) and len(text) <= 120:
         return True
     if CN_SUB.match(text) and len(text) <= 120:
@@ -336,17 +404,41 @@ def detect_sections_font(pages: list, warnings: list) -> tuple:
 
     sections = []
     for p in pages:
-        lines = ordered_lines(p)
-        page_chars = sum(len(l["text"]) for l in lines)
+        raw = ordered_lines(p)
+        page_chars = sum(len(l["text"]) for l in raw)
         if page_chars < 50:
             warnings.append(f"page {p['page']}: little or no text layer (chars={page_chars})")
         pbody = page_body_size(p) if page_chars >= 200 else body
         if pbody <= 0:
             pbody = body
+        # join a bare section number line ("3") with the title line that follows it
+        merged = []
+        i = 0
+        while i < len(raw):
+            ln = raw[i]
+            if (re.fullmatch(r"\d+(?:\.\d+)*\.?", ln["text"].strip())
+                    and ln["size"] >= pbody - 0.5
+                    and i + 1 < len(raw) and raw[i + 1]["size"] >= pbody - 0.5
+                    and ln["size"] >= raw[i + 1]["size"] - 0.5
+                    and len(raw[i + 1]["text"]) <= 80):
+                nx = raw[i + 1]
+                merged_text = f"{ln['text'].strip().rstrip('.')} {nx['text']}"
+                merged.append({**nx,
+                               "text": merged_text,
+                               "top": ln["top"], "left": min(ln["left"], nx["left"]),
+                               "size": max(ln["size"], nx["size"]),
+                               "numeric": numeric_token_count(merged_text)})
+                i += 2
+                continue
+            merged.append(ln)
+            i += 1
+        lines = merged
+        margins = page_margins(lines, pbody, p.get("width") or 0.0)
         for i, line in enumerate(lines):
+            prev = lines[i - 1] if i > 0 else None
             nxt = lines[i + 1] if i + 1 < len(lines) else None
-            if is_heading(line, pbody, nxt):
-                title = line["text"].strip()
+            if is_heading(line, pbody, prev, nxt, margins, p.get("width") or 0.0):
+                title = repair_smallcaps(line["text"].strip())
                 sections.append({
                     "order": len(sections) + 1,
                     "level": heading_level(title),
@@ -425,6 +517,9 @@ def detect_sections_text(pages: list, warnings: list) -> list:
             m = NUM_HEAD.match(s)
             if m and int(m.group(1).split(".")[0]) <= 60:
                 ok = True
+            mh = NUM_HIER.match(s)
+            if mh and int(mh.group(1).split(".")[0]) <= 60:
+                ok = True
             m2 = NUM_SPACE.match(s)
             if m2 and int(m2.group(1)) <= 60 and len(s) <= 80:
                 ok = True
@@ -435,6 +530,12 @@ def detect_sections_text(pages: list, warnings: list) -> list:
             if not ok and s.lower() in HEADING_WORDS and len(s) <= 60:
                 nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
                 ok = bool(nxt) and len(nxt) > len(s)
+            if not ok:
+                prev_s = lines[i - 1].strip() if i > 0 else ""
+                nxt_s = lines[i + 1].strip() if i + 1 < len(lines) else ""
+                ok = (2 <= len(s.split()) <= 8 and len(s) <= 50
+                      and not any(ch.isdigit() for ch in s)
+                      and len(prev_s) >= 60 and len(nxt_s) >= 60)
             if ok:
                 nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
                 if nxt and len(nxt) > len(s) * 4 and not s.endswith(":"):
