@@ -14,12 +14,12 @@ Bohrium「Product Arena」赛题 `product-arena-06-6d8cf72b`：创作一个可�
 ## 状态
 
 - 需求契约、Skill 实现、参考文件、脚本、示例与测试基座已完成。
-- 最终全量门：`python tests/run_tests.py` → 110/110 通过（含留出双栏论文与 5 篇多论文语料）。
-- 冻结快照：8 个运行时文件 / 61,930 字节 / 聚合 SHA-256 `5bff2410…6d08bd`（见 `docs/05-freeze-record.md`）。
-- 两次隔离包 Agent 试用通过（`valid=True`，锚点 204/204 与 181/181）。
-- 平台提交前验：`trace validate` 592/592 事件可用；`submit --dry-run` 通过（bundle 3.6 MB，未创建 attempt）。见 `docs/07-submission-preflight.md`。
+- 最终全量门：`python tests/run_tests.py` → 124/124 通过（含留出双栏论文、5 篇多论文语料、扫描件与加密 PDF）。
+- 冻结快照：8 个运行时文件 / 72,195 字节 / 聚合 SHA-256 `5bfef387…6222d3`（见 `docs/05-freeze-record.md`）。
+- 两次隔离包 Agent 试用通过（`valid=True`，锚点 204/204 与 181/181）；A/B 对照与语义独立核对见 `docs/09`、`docs/08`。
+- 平台提交前验：`trace validate` 通过；`submit --dry-run` 通过（未创建额外 attempt）。见 `docs/07-submission-preflight.md`。
 - GitHub 公开链接：<https://github.com/hyci3/paper-structured-notes>，已写入 `submission/GITHUB_URL.txt`。
-- 正式提交：attempt `119430`（2026-11-28 15:11 +08:00），状态 `submitted`，等待人工评审。
+- 正式提交：attempt `119430`（2026-11-28 15:11 +08:00），得分 **77.3333 / 100**（人工评审，已定分）。
 
 ## 示例输出
 

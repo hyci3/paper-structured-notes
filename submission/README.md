@@ -84,9 +84,15 @@ python scripts/validate_result.py \
 1. `case_id` 与 `case.json` 一致；`output_contract` 字段一个不少。
 2. `note.sections` 的顺序与层级与原文一致，未套用通用模板。
 3. 每条关键结论都有 `{page, quote}`，且 `validate_result.py` 报告 `anchors_unverified=0`。
-4. `paper_card` 六要素齐全；缺失项写 `not_reported`/`cannot_determine` 而不是留空或编造。
-5. `status=partial` 时已写 `status_reason` 与续接点。
-6. `semantic_validation` 如实填写；结构校验通过不等于语义正确。
+4. 三个量化指标达标：分节锚点覆盖率 ≥60%、数值论断锚点率 ≥80%、知识点重复数为 0。
+5. `anchors_verified_loose` 若大于 0，说明有引文落在公式区间（字形被替换），改引周围散文。
+6. `paper_card` 六要素齐全；缺失项写 `not_reported`/`cannot_determine` 而不是留空或编造。
+7. `status=partial` 时已写 `status_reason` 与续接点。
+8. `semantic_validation` 如实填写；结构校验通过不等于语义正确。
+
+## 9.1 语义纪律（源自独立复核发现的错误）
+
+对一篇 6 页论文笔记的独立核对（50 条断言）未发现编造，但 9 条存在轻微偏差，集中在"在证据边缘补写"。写作时按 `SKILL.md` §1.5 的六条自查：限定语不可截断、不添加原文未明示的关系、数值只在证据范围内给、区分本文实测与作者外推、章节与图表按印刷位置归属、机制描述保留因果两端。
 
 ## 10. 最小调用示例
 
